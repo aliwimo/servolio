@@ -283,7 +283,7 @@ impl Render for OverviewPage {
                                                             .justify_center()
                                                             .child(
                                                                 Icon::new(if m.is_local() {
-                                                                    IconName::WindowMaximize
+                                                                    IconName::Cpu
                                                                 } else {
                                                                     IconName::HardDrive
                                                                 })

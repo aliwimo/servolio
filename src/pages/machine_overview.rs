@@ -1,12 +1,12 @@
 use crate::app::{AppRoute, AppStore};
 use crate::shared::theme::DesignTokens;
-use crate::ui::{empty_state, page_container, project_card, section_header, surface_card};
+use crate::ui::{AppButton, empty_state, page_container, project_card, section_header, surface_card};
 use gpui::{
     App, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled, Window,
     div, prelude::FluentBuilder as _, px,
 };
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::theme::ActiveTheme;
 use gpui_kit::component::{Icon, Sizable};
@@ -52,7 +52,6 @@ impl MachineOverviewPage {
                         div()
                             .flex_shrink_0()
                             .size(px(24.0))
-                            .rounded(DesignTokens::RADIUS_SM)
                             .bg(cx.theme().muted)
                             .flex()
                             .items_center()
@@ -193,12 +192,12 @@ impl Render for MachineOverviewPage {
                             .items_center()
                             .gap_2()
                             .child(
-                                Button::new("mo-run-cmd")
+                                AppButton::new("mo-run-cmd")
                                     .outline()
                                     .small()
-                                    .rounded(DesignTokens::RADIUS_SM)
                                     .icon(IconName::SquareTerminal)
                                     .label("Run Command")
+                                    .tooltip("Open commands for this machine")
                                     .on_click(move |_, _, cx| {
                                         store_cmds.update(cx, |s, cx| {
                                             s.navigate(AppRoute::Commands, cx);
@@ -206,12 +205,12 @@ impl Render for MachineOverviewPage {
                                     }),
                             )
                             .child(
-                                Button::new("mo-browse-projs")
+                                AppButton::new("mo-browse-projs")
                                     .outline()
                                     .small()
-                                    .rounded(DesignTokens::RADIUS_SM)
                                     .icon(IconName::Frame)
                                     .label(format!("Browse Projects ({})", app_count))
+                                    .tooltip("Browse all projects on this machine")
                                     .on_click(move |_, _, cx| {
                                         store_projs.update(cx, |s, cx| {
                                             s.navigate(AppRoute::Projects, cx);
@@ -229,11 +228,11 @@ impl Render for MachineOverviewPage {
                                 "RECENT PROJECTS",
                                 Some(app_count),
                                 Some(
-                                    Button::new("mo-view-all-projs")
+                                    AppButton::new("mo-view-all-projs")
                                         .ghost()
                                         .xsmall()
-                                        .rounded(DesignTokens::RADIUS_SM)
                                         .label("View All →")
+                                        .tooltip("View all projects on this machine")
                                         .on_click(move |_, _, cx| {
                                             store_all_projs.update(cx, |s, cx| {
                                                 s.navigate(AppRoute::Projects, cx);

@@ -2,15 +2,16 @@ use crate::app::{AppRoute, AppStore};
 use crate::shared::assets::APP_ICON_PATH;
 use crate::shared::theme::DesignTokens;
 use crate::ui::machine_status_badge;
+use crate::ui::{AppButton, AppDropdown};
 use crate::widgets::running_drawer::open_running_drawer;
 use gpui::{
     Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, div, img, prelude::FluentBuilder as _, px,
 };
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::kbd::Kbd;
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::component::theme::ActiveTheme;
 use gpui_kit::component::{Icon, Sizable};
 
@@ -83,7 +84,6 @@ impl Render for TopBar {
                             .id("topbar-home-icon")
                             .flex_shrink_0()
                             .size(px(28.0))
-                            .rounded(DesignTokens::RADIUS_SM)
                             .cursor_pointer()
                             .hover(|s| s.opacity(0.85))
                             .flex()
@@ -104,11 +104,11 @@ impl Render for TopBar {
                             .bg(cx.theme().border),
                     )
                     .child({
-                        let btn = Button::new("topbar-overview-btn")
+                        let btn = AppButton::new("topbar-overview-btn")
                             .small()
-                            .rounded(DesignTokens::RADIUS_SM)
                             .icon(IconName::LayoutDashboard)
-                            .label("Overview");
+                            .label("Overview")
+                            .tooltip("Go to global overview");
                         if is_global_overview {
                             btn.primary()
                         } else {
@@ -121,43 +121,70 @@ impl Render for TopBar {
                         })
                     })
                     .child({
-                        let btn = Button::new("machine-switcher-btn")
+                        let dropdown = AppDropdown::new("machine-switcher-btn")
                             .small()
-                            .rounded(DesignTokens::RADIUS_SM)
+                            .tooltip("Switch active machine")
                             .icon(
-                                if selected_machine
-                                    .as_ref()
-                                    .map(|m| m.is_local())
-                                    .unwrap_or(false)
-                                    && is_machine_route
-                                {
-                                    IconName::WindowMaximize
-                                } else {
-                                    IconName::HardDrive
-                                },
+                                IconName::HardDrive,
                             )
                             .label(machine_label);
                         let styled = if is_machine_route {
-                            btn.outline()
+                            dropdown.outline()
                         } else {
-                            btn.ghost()
+                            dropdown.ghost()
                         };
                         styled.dropdown_menu(move |mut menu, _, _| {
                             for m in &machines {
                                 let mid = m.id.clone();
+                                let mname = m.name.clone();
+                                let mstatus = m.status.clone();
                                 let store_sel = store_for_menu.clone();
                                 menu = menu.item(
-                                    PopupMenuItem::new(format!("{} · {}", m.name, m.status.label()))
-                                        .icon(if m.is_local() {
-                                            IconName::WindowMaximize
-                                        } else {
-                                            IconName::HardDrive
-                                        })
-                                        .on_click(move |_, _, cx| {
-                                            store_sel.update(cx, |s, cx| {
-                                                s.select_machine(mid.clone(), cx);
-                                            });
-                                        }),
+                                    PopupMenuItem::element(move |_, cx| {
+                                        let dot_color = match mstatus {
+                                            crate::entities::MachineStatus::Online => {
+                                                cx.theme().success
+                                            }
+                                            crate::entities::MachineStatus::Connecting => {
+                                                cx.theme().warning
+                                            }
+                                            crate::entities::MachineStatus::Error(_) => {
+                                                cx.theme().danger
+                                            }
+                                            crate::entities::MachineStatus::Offline => {
+                                                cx.theme().muted_foreground
+                                            }
+                                        };
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .justify_between()
+                                            .gap_3()
+                                            .w_full()
+                                            .child(
+                                                div()
+                                                    .flex()
+                                                    .items_center()
+                                                    .gap_2()
+                                                    .child(
+                                                        Icon::new(IconName::HardDrive)
+                                                            .xsmall()
+                                                            .text_color(cx.theme().muted_foreground),
+                                                    )
+                                                    .child(mname.clone()),
+                                            )
+                                            .child(
+                                                div()
+                                                    .size(px(7.0))
+                                                    .rounded_full()
+                                                    .bg(dot_color),
+                                            )
+                                    })
+                                    .on_click(move |_, _, cx| {
+                                        store_sel.update(cx, |s, cx| {
+                                            s.select_machine(mid.clone(), cx);
+                                        });
+                                    }),
                                 );
                             }
                             menu
@@ -172,11 +199,11 @@ impl Render for TopBar {
                                     .child("/"),
                             )
                             .child(
-                                Button::new("crumb-projects")
+                                AppButton::new("crumb-projects")
                                     .ghost()
                                     .xsmall()
-                                    .rounded(DesignTokens::RADIUS_SM)
                                     .label(app.name.clone())
+                                    .tooltip("View projects on this machine")
                                     .on_click(move |_, _, cx| {
                                         store_proj_crumb.update(cx, |s, cx| {
                                             s.navigate(AppRoute::Projects, cx);
@@ -241,24 +268,24 @@ impl Render for TopBar {
                     })
                     .child({
                         let store_d = store_drawer.clone();
-                        let btn = Button::new("running-processes-btn")
+                        let btn = AppButton::new("running-processes-btn")
                             .small()
-                            .rounded(DesignTokens::RADIUS_SM)
-                            .icon(IconName::Cpu);
+                            .icon(IconName::Cpu)
+                            .tooltip("View running processes");
                         let styled = if running_count > 0 {
                             btn.primary().label(format!("{} Running", running_count))
                         } else {
-                            btn.ghost()
+                            btn.ghost().icon_only()
                         };
                         styled.on_click(move |_, window, cx| {
                             open_running_drawer(store_d.clone(), window, cx);
                         })
                     })
                     .child({
-                        let btn = Button::new("topbar-settings-btn")
-                            .small()
-                            .rounded(DesignTokens::RADIUS_SM)
-                            .icon(IconName::Settings);
+                        let btn = AppButton::new("topbar-settings-btn")
+                            .icon_only()
+                            .icon(IconName::Settings)
+                            .tooltip("Open settings");
                         if is_settings {
                             btn.primary()
                         } else {

@@ -1,6 +1,6 @@
 use crate::app::AppStore;
 use crate::shared::theme::DesignTokens;
-use crate::ui::{command_pill, empty_state, execution_status_badge, mono_text, surface_card};
+use crate::ui::{AppButton, command_pill, empty_state, execution_status_badge, mono_text, surface_card};
 use gpui::{
     App, ClipboardItem, Entity, ParentElement, Styled, Window, div, prelude::FluentBuilder as _,
     px,
@@ -8,7 +8,7 @@ use gpui::{
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable;
 use gpui_kit::component::WindowExt;
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::theme::ActiveTheme;
 
 pub fn open_running_drawer(store: Entity<AppStore>, window: &mut Window, cx: &mut App) {
@@ -103,11 +103,11 @@ pub fn open_running_drawer(store: Entity<AppStore>, window: &mut Window, cx: &mu
                                             .gap_1()
                                             .when(is_running, |el| {
                                                 el.child(
-                                                    Button::new(("drawer-stop", idx))
+                                                    AppButton::new(("drawer-stop", idx))
                                                         .label("Stop")
                                                         .danger()
-                                                        .rounded(DesignTokens::RADIUS_SM)
                                                         .xsmall()
+                                                        .tooltip("Stop running command")
                                                         .on_click(move |_, _, cx| {
                                                             store_stop.update(cx, |s, cx| {
                                                                 s.stop_execution(&exec_id_stop, cx);
@@ -116,11 +116,11 @@ pub fn open_running_drawer(store: Entity<AppStore>, window: &mut Window, cx: &mu
                                                 )
                                             })
                                             .child(
-                                                Button::new(("drawer-restart", idx))
+                                                AppButton::new(("drawer-restart", idx))
                                                     .label("Restart")
                                                     .outline()
-                                                    .rounded(DesignTokens::RADIUS_SM)
                                                     .xsmall()
+                                                    .tooltip("Restart command")
                                                     .on_click(move |_, window, cx| {
                                                         store_restart.update(cx, |s, cx| {
                                                             s.restart_execution(
@@ -132,11 +132,11 @@ pub fn open_running_drawer(store: Entity<AppStore>, window: &mut Window, cx: &mu
                                                     }),
                                             )
                                             .child(
-                                                Button::new(("drawer-copy", idx))
+                                                AppButton::new(("drawer-copy", idx))
                                                     .label("Copy")
                                                     .outline()
-                                                    .rounded(DesignTokens::RADIUS_SM)
                                                     .xsmall()
+                                                    .tooltip("Copy command output")
                                                     .on_click(move |_, window, cx| {
                                                         cx.write_to_clipboard(
                                                             ClipboardItem::new_string(
@@ -151,11 +151,11 @@ pub fn open_running_drawer(store: Entity<AppStore>, window: &mut Window, cx: &mu
                                                     }),
                                             )
                                             .child(
-                                                Button::new(("drawer-term", idx))
+                                                AppButton::new(("drawer-term", idx))
                                                     .label("Output")
                                                     .outline()
-                                                    .rounded(DesignTokens::RADIUS_SM)
                                                     .xsmall()
+                                                    .tooltip("View output in terminal")
                                                     .on_click(move |_, window, cx| {
                                                         store_view.update(cx, |s, cx| {
                                                             s.terminal_execution_id =

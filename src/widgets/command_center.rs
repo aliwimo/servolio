@@ -1,13 +1,13 @@
 use crate::app::{AppRoute, AppStore};
 use crate::shared::theme::DesignTokens;
-use crate::ui::{mono_text, subtle_pill};
+use crate::ui::{AppInput, mono_text, subtle_pill};
 use gpui::{
     App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Render, StatefulInteractiveElement, Styled, Window, div,
     prelude::FluentBuilder as _, px,
 };
 use gpui_kit::assets::IconName;
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::theme::ActiveTheme;
@@ -267,7 +267,7 @@ impl Render for CommandCenterModal {
                             .child(
                                 div()
                                     .flex_1()
-                                    .child(Input::new(&self.search_input).appearance(false)),
+                                    .child(AppInput::new(&self.search_input).ghost()),
                             ),
                     )
                     .child(

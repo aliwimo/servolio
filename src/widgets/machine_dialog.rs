@@ -1,12 +1,13 @@
 use crate::app::AppStore;
 use crate::entities::{AuthType, Machine, MachineKind, MachineStatus};
-use crate::shared::theme::DesignTokens;
 use crate::ui::form_field;
+use crate::ui::AppInput;
+use crate::ui::AppButton;
 use chrono::Utc;
 use gpui::{App, AppContext, Entity, Focusable, ParentElement, Styled, Window, div, prelude::FluentBuilder as _};
 use gpui_kit::component::{Sizable, WindowExt};
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::button::ButtonVariants;
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::theme::ActiveTheme;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -108,7 +109,7 @@ pub fn open_machine_dialog(
                     .flex()
                     .flex_col()
                     .gap_3()
-                    .child(form_field("Machine Name", Input::new(&name_input), cx))
+                    .child(form_field("Machine Name", AppInput::new(&name_input), cx))
                     .child(
                         div()
                             .flex()
@@ -117,16 +118,16 @@ pub fn open_machine_dialog(
                                 div()
                                     .flex_1()
                                     .font_family(cx.theme().mono_font_family.clone())
-                                    .child(form_field("Host / IP", Input::new(&host_input).small(), cx)),
+                                    .child(form_field("Host / IP", AppInput::new(&host_input), cx)),
                             )
                             .child(
                                 div()
                                     .w(gpui::px(90.0))
                                     .font_family(cx.theme().mono_font_family.clone())
-                                    .child(form_field("Port", Input::new(&port_input).small(), cx)),
+                                    .child(form_field("Port", AppInput::new(&port_input), cx)),
                             ),
                     )
-                    .child(form_field("Username", Input::new(&user_input).small(), cx))
+                    .child(form_field("Username", AppInput::new(&user_input), cx))
                     .child(form_field(
                         "Authentication",
                         div()
@@ -134,10 +135,10 @@ pub fn open_machine_dialog(
                             .gap_2()
                             .child({
                                 let auth_st = auth_state.clone();
-                                let btn = Button::new("auth-key")
+                                let btn = AppButton::new("auth-key")
                                     .small()
-                                    .rounded(DesignTokens::RADIUS_SM)
-                                    .label("SSH Key");
+                                    .label("SSH Key")
+                                    .tooltip("Authenticate using an SSH key");
                                 if current_auth == AuthType::Key {
                                     btn.primary()
                                 } else {
@@ -152,10 +153,10 @@ pub fn open_machine_dialog(
                             })
                             .child({
                                 let auth_st = auth_state.clone();
-                                let btn = Button::new("auth-pass")
+                                let btn = AppButton::new("auth-pass")
                                     .small()
-                                    .rounded(DesignTokens::RADIUS_SM)
-                                    .label("Password");
+                                    .label("Password")
+                                    .tooltip("Authenticate using a password");
                                 if current_auth == AuthType::Password {
                                     btn.primary()
                                 } else {
@@ -174,11 +175,11 @@ pub fn open_machine_dialog(
                         el.child(
                             div()
                                 .font_family(cx.theme().mono_font_family.clone())
-                                .child(form_field("Identity File (~ supported)", Input::new(&key_input).small(), cx)),
+                                .child(form_field("Identity File (~ supported)", AppInput::new(&key_input), cx)),
                         )
                     })
                     .when(current_auth == AuthType::Password, |el| {
-                        el.child(form_field("Password (via SSH_ASKPASS)", Input::new(&password_input).small(), cx))
+                        el.child(form_field("Password (via SSH_ASKPASS)", AppInput::new(&password_input), cx))
                     }),
             )
             .footer(
@@ -188,21 +189,21 @@ pub fn open_machine_dialog(
                     .justify_end()
                     .gap_2()
                     .child(
-                        Button::new("cancel-machine")
+                        AppButton::new("cancel-machine")
                             .label("Cancel")
                             .small()
-                            .rounded(DesignTokens::RADIUS_SM)
                             .outline()
+                            .tooltip("Discard changes and close")
                             .on_click(|_, window, cx| {
                                 window.close_dialog(cx);
                             }),
                     )
                     .child(
-                        Button::new("save-machine")
+                        AppButton::new("save-machine")
                             .label("Save Machine")
                             .small()
-                            .rounded(DesignTokens::RADIUS_SM)
                             .primary()
+                            .tooltip("Save machine")
                             .on_click(move |_, window, cx| {
                                 let name = name_in.read(cx).value().trim().to_string();
                                 let host = host_in.read(cx).value().trim().to_string();

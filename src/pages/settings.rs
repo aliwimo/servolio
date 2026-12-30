@@ -2,7 +2,7 @@ use crate::app::AppStore;
 use crate::entities::{ShortcutAction, ThemePreference};
 use crate::shared::assets::APP_ICON_PATH;
 use crate::shared::theme::DesignTokens;
-use crate::ui::{mono_text, surface_card};
+use crate::ui::{AppButton, AppInput, AppToggle, mono_text, surface_card};
 use gpui::{
     App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement,
     PathPromptOptions, Render, StatefulInteractiveElement, Styled, Window, div, img,
@@ -10,8 +10,8 @@ use gpui::{
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::button::ButtonVariants;
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::theme::ActiveTheme;
 
@@ -25,10 +25,7 @@ const SECTION_KEYWORDS: [(SettingsSection, &str); 6] = [
         SettingsSection::Ssh,
         "ssh remote port identity key auto connect",
     ),
-    (
-        SettingsSection::Shortcuts,
-        "keyboard shortcuts keybindings",
-    ),
+    (SettingsSection::Shortcuts, "keyboard shortcuts keybindings"),
     (SettingsSection::Storage, "storage sqlite database db"),
     (SettingsSection::About, "about servolio version"),
 ];
@@ -171,36 +168,15 @@ impl SettingsPage {
         section: SettingsSection,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let active = self.active_section == section;
         div()
             .id(id)
             .debug_selector(move || id.to_string())
             .px_2p5()
             .py_1p5()
-            .rounded(DesignTokens::RADIUS_SM)
             .cursor_pointer()
-            .border_1()
-            .border_color(if active {
-                cx.theme().border
-            } else {
-                cx.theme().transparent
-            })
-            .bg(if active {
-                cx.theme().background
-            } else {
-                cx.theme().transparent
-            })
             .text_xs()
-            .font_weight(if active {
-                gpui::FontWeight::SEMIBOLD
-            } else {
-                gpui::FontWeight::MEDIUM
-            })
-            .text_color(if active {
-                cx.theme().foreground
-            } else {
-                cx.theme().muted_foreground
-            })
+            .font_weight(gpui::FontWeight::MEDIUM)
+            .text_color(cx.theme().muted_foreground)
             .hover(|s| s.text_color(cx.theme().foreground))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.active_section = section;
@@ -292,7 +268,7 @@ impl Render for SettingsPage {
                             .flex()
                             .flex_col()
                             .gap_2()
-                            .child(Input::new(&self.search_input).small())
+                            .child(AppInput::new(&self.search_input))
                             .child(
                                 div()
                                     .flex()
@@ -400,7 +376,7 @@ impl Render for SettingsPage {
                                                 "Use light, dark, or follow your system preference.",
                                                 div()
                                                     .p_1()
-                                                    .rounded(DesignTokens::RADIUS_MD)
+                                                    .rounded(DesignTokens::RADIUS_LG)
                                                     .bg(cx.theme().muted)
                                                     .border_1()
                                                     .border_color(cx.theme().border)
@@ -411,18 +387,18 @@ impl Render for SettingsPage {
                                                         [
                                                             (ThemePreference::Light, IconName::Sun),
                                                             (ThemePreference::Dark, IconName::Moon),
-                                                            (ThemePreference::System, IconName::WindowMaximize),
+                                                            (ThemePreference::System, IconName::Cpu),
                                                         ]
                                                         .into_iter()
                                                         .map(|(pref, ic)| {
                                                             let st = store_theme.clone();
-                                                            let btn = Button::new((
+                                                            let btn = AppButton::new((
                                                                 "theme-pref",
                                                                 pref as usize,
                                                             ))
                                                             .icon(ic)
                                                             .label(pref.label())
-                                                            .rounded(DesignTokens::RADIUS_SM)
+                                                            .tooltip(format!("Use {} theme", pref.label()))
                                                             .xsmall();
                                                             if settings.theme == pref {
                                                                 btn.primary()
@@ -457,15 +433,8 @@ impl Render for SettingsPage {
                                             "Automatically expand the bottom terminal when running a quick command.",
                                             {
                                                 let enabled = settings.auto_open_terminal;
-                                                let btn = Button::new("auto-open-term-pill")
-                                                    .small()
-                                                    .rounded_full()
-                                                    .label(if enabled {
-                                                        "Enabled"
-                                                    } else {
-                                                        "Disabled"
-                                                    });
-                                                if enabled { btn.primary() } else { btn.outline() }
+                                                AppToggle::new("auto-open-term-pill")
+                                                    .checked(enabled)
                                                     .on_click(move |_, window, cx| {
                                                         store_auto_term.update(cx, |s, cx| {
                                                             s.settings.auto_open_terminal =
@@ -485,11 +454,12 @@ impl Render for SettingsPage {
                                             "SSH & Remote Defaults",
                                             "Pre-fill new remote machines and control startup connection behavior.",
                                             Some(
-                                                Button::new("save-ssh-prefs")
+                                                AppButton::new("save-ssh-prefs")
                                                     .outline()
                                                     .rounded_full()
                                                     .xsmall()
                                                     .label("Save")
+                                                    .tooltip("Save SSH preferences")
                                                     .on_click(move |_, window, cx| {
                                                         let port = port_in
                                                             .read(cx)
@@ -518,7 +488,7 @@ impl Render for SettingsPage {
                                                 div()
                                                     .w(px(88.0))
                                                     .font_family(cx.theme().mono_font_family.clone())
-                                                    .child(Input::new(&self.ssh_port_input).small()),
+                                                    .child(AppInput::new(&self.ssh_port_input)),
                                                 cx,
                                             ))
                                             .child(Self::setting_row(
@@ -535,16 +505,17 @@ impl Render for SettingsPage {
                                                                 cx.theme().mono_font_family.clone(),
                                                             )
                                                             .child(
-                                                                Input::new(&self.ssh_key_input)
+                                                                AppInput::new(&self.ssh_key_input)
                                                                     .small(),
                                                             ),
                                                     )
                                                     .child(
-                                                        Button::new("browse-ssh-key")
+                                                        AppButton::new("browse-ssh-key")
                                                             .outline()
                                                             .small()
                                                             .rounded_full()
                                                             .label("Browse...")
+                                                            .tooltip("Browse for SSH private key")
                                                             .on_click(move |_, window, cx| {
                                                                 let receiver = cx.prompt_for_paths(
                                                                     PathPromptOptions {
@@ -614,15 +585,8 @@ impl Render for SettingsPage {
                                                 "Automatically connect saved SSH machines when Servolio launches.",
                                                 {
                                                     let enabled = settings.auto_connect_remote;
-                                                    let btn = Button::new("auto-conn-pill")
-                                                        .small()
-                                                        .rounded_full()
-                                                        .label(if enabled {
-                                                            "Enabled"
-                                                        } else {
-                                                            "Disabled"
-                                                        });
-                                                    if enabled { btn.primary() } else { btn.outline() }
+                                                    AppToggle::new("auto-conn-pill")
+                                                        .checked(enabled)
                                                         .on_click(move |_, window, cx| {
                                                             store_auto_conn.update(cx, |s, cx| {
                                                                 s.settings.auto_connect_remote =
@@ -642,11 +606,12 @@ impl Render for SettingsPage {
                                             "Keyboard Shortcuts",
                                             "Click a shortcut to record a new key combination.",
                                             Some(
-                                                Button::new("reset-all-shortcuts")
+                                                AppButton::new("reset-all-shortcuts")
                                                     .outline()
                                                     .rounded_full()
                                                     .xsmall()
                                                     .label("Reset all")
+                                                    .tooltip("Reset all keyboard shortcuts to defaults")
                                                     .on_click(move |_, window, cx| {
                                                         store_reset_all.update(cx, |s, cx| {
                                                             s.settings.reset_all_shortcuts();
@@ -673,12 +638,12 @@ impl Render for SettingsPage {
                                                             .items_center()
                                                             .gap_1p5()
                                                             .child({
-                                                                let btn = Button::new((
+                                                                let btn = AppButton::new((
                                                                     "rec-sc",
                                                                     action as usize,
                                                                 ))
-                                                                .rounded(DesignTokens::RADIUS_SM)
                                                                 .xsmall()
+                                                                .tooltip("Click to record a new keyboard shortcut")
                                                                 .label(if is_recording {
                                                                     "Press keys...".to_string()
                                                                 } else {
@@ -702,13 +667,13 @@ impl Render for SettingsPage {
                                                                 })
                                                             })
                                                             .child(
-                                                                Button::new((
+                                                                AppButton::new((
                                                                     "rst-sc",
                                                                     action as usize,
                                                                 ))
                                                                 .ghost()
-                                                                .rounded(DesignTokens::RADIUS_SM)
                                                                 .xsmall()
+                                                                .tooltip("Reset shortcut to default")
                                                                 .label("Reset")
                                                                 .on_click(move |_, window, cx| {
                                                                     store_rst.update(cx, |s, cx| {
@@ -780,8 +745,7 @@ impl Render for SettingsPage {
                                                 .gap_3()
                                                 .child(
                                                     img(APP_ICON_PATH)
-                                                        .size(px(34.0))
-                                                        .rounded(DesignTokens::RADIUS_SM),
+                                                        .size(px(34.0)),
                                                 )
                                                 .child(
                                                     div()
@@ -901,8 +865,12 @@ mod tests {
         );
 
         // Verify left menu did NOT move at all!
-        let nav_all_after_ssh = vcx.debug_bounds("sec-all").expect("sec-all bounds after scroll");
-        let nav_about_after_ssh = vcx.debug_bounds("sec-about").expect("sec-about bounds after scroll");
+        let nav_all_after_ssh = vcx
+            .debug_bounds("sec-all")
+            .expect("sec-all bounds after scroll");
+        let nav_about_after_ssh = vcx
+            .debug_bounds("sec-about")
+            .expect("sec-about bounds after scroll");
         assert_eq!(nav_all_initial.origin.y, nav_all_after_ssh.origin.y);
         assert_eq!(nav_about_initial.origin.y, nav_about_after_ssh.origin.y);
 

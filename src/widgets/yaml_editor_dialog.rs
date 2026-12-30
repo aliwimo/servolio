@@ -2,11 +2,11 @@ use crate::app::AppStore;
 use crate::entities::{Application, Machine};
 use crate::features::yaml_sync::{parse_yaml_commands, resolve_yaml_path};
 use crate::shared::ssh::write_machine_file;
-use crate::shared::theme::DesignTokens;
 use crate::ui::mono_text;
+use crate::ui::AppButton;
 use gpui::{App, AppContext, Entity, ParentElement, Styled, Window, div, px};
 use gpui_kit::component::{Sizable, WindowExt};
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::input::{Textarea, TextareaState};
 use gpui_kit::component::theme::ActiveTheme;
 
@@ -67,21 +67,21 @@ pub fn open_yaml_editor_dialog(
                             .gap_2()
                             .pt_2()
                             .child(
-                                Button::new("cancel-yaml")
+                                AppButton::new("cancel-yaml")
                                     .label("Cancel")
                                     .small()
-                                    .rounded(DesignTokens::RADIUS_SM)
                                     .outline()
+                                    .tooltip("Discard changes and close")
                                     .on_click(|_, window, cx| {
                                         window.close_sheet(cx);
                                     }),
                             )
                             .child(
-                                Button::new("save-yaml")
+                                AppButton::new("save-yaml")
                                     .label("Save")
                                     .small()
-                                    .rounded(DesignTokens::RADIUS_SM)
                                     .primary()
+                                    .tooltip("Save YAML commands")
                                     .on_click(move |_, window, cx| {
                                         let content = editor_save.read(cx).value().to_string();
                                         match parse_yaml_commands(&content, &machine_save.id, &app_save) {

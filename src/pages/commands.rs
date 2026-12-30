@@ -1,7 +1,7 @@
 use crate::app::AppStore;
 use crate::entities::CommandScope;
 use crate::shared::theme::DesignTokens;
-use crate::ui::{command_row, empty_state, page_container, section_header};
+use crate::ui::{AppInput, AppButton, command_row, empty_state, page_container, section_header};
 use crate::widgets::command_dialog::open_command_dialog;
 use gpui::{
     AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled,
@@ -9,8 +9,8 @@ use gpui::{
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::button::ButtonVariants;
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::scroll::ScrollableElement as _;
 
 pub struct CommandsPage {
@@ -82,15 +82,15 @@ impl Render for CommandsPage {
                                         .child(
                                             div()
                                                 .w(px(210.0))
-                                                .child(Input::new(&self.search_input).small()),
+                                                .child(AppInput::new(&self.search_input)),
                                         )
                                         .child(
-                                            Button::new("add-command-btn")
+                                            AppButton::new("add-command-btn")
                                                 .primary()
                                                 .small()
-                                                .rounded(DesignTokens::RADIUS_SM)
                                                 .icon(IconName::Plus)
                                                 .label("Add Command")
+                                                .tooltip("Create a new command")
                                                 .on_click(move |_, window, cx| {
                                                     open_command_dialog(
                                                         store_add.clone(),

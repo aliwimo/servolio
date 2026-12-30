@@ -1,7 +1,7 @@
 use crate::app::{AppRoute, AppStore};
 use crate::entities::CommandScope;
 use crate::shared::theme::DesignTokens;
-use crate::ui::{
+use crate::ui::{AppInput, AppButton, 
     command_row, empty_state, mono_text, page_container, section_header, stack_badge, surface_card,
 };
 use crate::widgets::command_dialog::open_command_dialog;
@@ -12,8 +12,8 @@ use gpui::{
     Styled, Window, div, prelude::FluentBuilder as _, px, rgb,
 };
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::button::ButtonVariants;
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::theme::ActiveTheme;
@@ -112,11 +112,11 @@ impl Render for ProjectDetailPage {
                                     .items_center()
                                     .gap_3()
                                     .child(
-                                        Button::new("proj-back")
+                                        AppButton::new("proj-back")
                                             .ghost()
                                             .small()
-                                            .rounded(DesignTokens::RADIUS_SM)
                                             .icon(IconName::ArrowLeft)
+                                            .tooltip("Back to projects")
                                             .on_click(move |_, _, cx| {
                                                 store_back.update(cx, |s, cx| {
                                                     s.navigate(AppRoute::Projects, cx);
@@ -172,12 +172,12 @@ impl Render for ProjectDetailPage {
                                     .gap_1p5()
                                     .when_some(machine_yaml, |el, m| {
                                         el.child(
-                                            Button::new("proj-yaml-btn")
+                                            AppButton::new("proj-yaml-btn")
                                                 .outline()
                                                 .small()
-                                                .rounded(DesignTokens::RADIUS_SM)
                                                 .icon(IconName::FileText)
                                                 .label("YAML")
+                                                .tooltip("Edit project YAML commands")
                                                 .on_click(move |_, window, cx| {
                                                     open_yaml_editor_dialog(
                                                         store_yaml_btn.clone(),
@@ -190,11 +190,12 @@ impl Render for ProjectDetailPage {
                                         )
                                     })
                                     .child(
-                                        Button::new("proj-more-menu")
+                                        AppButton::new("proj-more-menu")
                                             .ghost()
-                                            .small()
-                                            .rounded(DesignTokens::RADIUS_SM)
+                                            .icon_only()
                                             .icon(IconName::Ellipsis)
+                                            .tooltip("More project actions")
+                                            .into_inner()
                                             .dropdown_menu(move |menu, _, _| {
                                                 let s_edit = store_menu_edit.clone();
                                                 let s_del = store_menu_del.clone();
@@ -246,15 +247,15 @@ impl Render for ProjectDetailPage {
                                         .child(
                                             div()
                                                 .w(px(210.0))
-                                                .child(Input::new(&self.search_input).small()),
+                                                .child(AppInput::new(&self.search_input)),
                                         )
                                         .child(
-                                            Button::new("proj-add-cmd")
+                                            AppButton::new("proj-add-cmd")
                                                 .primary()
                                                 .small()
-                                                .rounded(DesignTokens::RADIUS_SM)
                                                 .icon(IconName::Plus)
                                                 .label("Add Command")
+                                                .tooltip("Add a new command to this project")
                                                 .on_click(move |_, window, cx| {
                                                     open_command_dialog(
                                                         store_add.clone(),

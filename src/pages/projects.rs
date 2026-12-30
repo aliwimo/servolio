@@ -2,7 +2,7 @@ use crate::app::AppStore;
 use crate::entities::{Application, COLOR_PRESETS, PROJECT_ICONS};
 use crate::features::project_ops::inspect_project_path;
 use crate::shared::theme::DesignTokens;
-use crate::ui::{empty_state, page_container, project_card, section_header, surface_card};
+use crate::ui::{AppInput, AppButton, empty_state, page_container, project_card, section_header, surface_card};
 use crate::widgets::project_dialog::open_discover_dialog;
 use chrono::Utc;
 use gpui::{
@@ -11,8 +11,8 @@ use gpui::{
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::button::ButtonVariants;
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::theme::ActiveTheme;
 
@@ -138,12 +138,12 @@ impl Render for ProjectsPage {
                                             .items_center()
                                             .gap_1p5()
                                             .child(
-                                                Button::new("discover-projects-btn")
+                                                AppButton::new("discover-projects-btn")
                                                     .outline()
                                                     .small()
-                                                    .rounded(DesignTokens::RADIUS_SM)
                                                     .icon(IconName::Search)
                                                     .label("Discover")
+                                                    .tooltip("Scan a directory to discover projects")
                                                     .on_click(move |_, window, cx| {
                                                         open_discover_dialog(
                                                             store_disc.clone(),
@@ -154,12 +154,12 @@ impl Render for ProjectsPage {
                                             )
                                             .when(is_local, |el| {
                                                 el.child(
-                                                    Button::new("select-folder-btn")
+                                                    AppButton::new("select-folder-btn")
                                                         .primary()
                                                         .small()
-                                                        .rounded(DesignTokens::RADIUS_SM)
                                                         .icon(IconName::Folder)
                                                         .label("Select Folder")
+                                                        .tooltip("Select a local folder to add as a project")
                                                         .on_click(cx.listener(
                                                             |_this, _, window, cx| {
                                                                 let receiver = cx.prompt_for_paths(
@@ -238,15 +238,15 @@ impl Render for ProjectsPage {
                                             .flex_1()
                                             .min_w_0()
                                             .font_family(cx.theme().mono_font_family.clone())
-                                            .child(Input::new(&self.path_input).small()),
+                                            .child(AppInput::new(&self.path_input)),
                                     )
                                     .child(
-                                        Button::new("add-path-btn")
+                                        AppButton::new("add-path-btn")
                                             .outline()
                                             .small()
-                                            .rounded(DesignTokens::RADIUS_SM)
                                             .icon(IconName::Plus)
                                             .label("Add")
+                                            .tooltip("Add project by path")
                                             .on_click(cx.listener(|this, _, window, cx| {
                                                 let val =
                                                     this.path_input.read(cx).value().to_string();
@@ -267,7 +267,7 @@ impl Render for ProjectsPage {
                                 Some(
                                     div()
                                         .w(px(220.0))
-                                        .child(Input::new(&self.search_input).small())
+                                        .child(AppInput::new(&self.search_input))
                                         .into_any_element(),
                                 ),
                                 cx,

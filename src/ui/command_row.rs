@@ -1,7 +1,6 @@
 use crate::app::AppStore;
 use crate::entities::{CommandItem, Execution};
-use crate::shared::theme::DesignTokens;
-use crate::ui::{command_pill, execution_status_badge, scope_badge, subtle_pill, surface_card};
+use crate::ui::{AppButton, command_pill, execution_status_badge, scope_badge, subtle_pill, surface_card};
 use crate::widgets::command_dialog::open_command_dialog;
 use gpui::{
     App, ClipboardItem, Entity, IntoElement, ParentElement, SharedString, Styled, div,
@@ -9,7 +8,7 @@ use gpui::{
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable;
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::theme::ActiveTheme;
 
 /// Shared command row used across `CommandsPage` and `ProjectDetailPage`.
@@ -93,12 +92,12 @@ pub fn command_row(
                 .gap_1()
                 .when(!is_running, |el| {
                     el.child(
-                        Button::new(SharedString::from(format!("{}-run-{}", id_prefix, idx)))
+                        AppButton::new(SharedString::from(format!("{}-run-{}", id_prefix, idx)))
                             .outline()
-                            .small()
-                            .rounded(DesignTokens::RADIUS_SM)
+                            .sm()
                             .icon(IconName::Play)
                             .label("Run")
+                            .tooltip("Run command")
                             .on_click(move |_, window, cx| {
                                 store_run.update(cx, |s, cx| {
                                     s.run_command_item(&cmd_run, true, window, cx);
@@ -109,11 +108,11 @@ pub fn command_row(
                 .when(is_running, |el| {
                     let ex_id_stop = latest_exec.as_ref().unwrap().id.clone();
                     el.child(
-                        Button::new(SharedString::from(format!("{}-stop-{}", id_prefix, idx)))
+                        AppButton::new(SharedString::from(format!("{}-stop-{}", id_prefix, idx)))
                             .danger()
-                            .small()
-                            .rounded(DesignTokens::RADIUS_SM)
+                            .sm()
                             .label("Stop")
+                            .tooltip("Stop running command")
                             .on_click(move |_, _, cx| {
                                 store_stop.update(cx, |s, cx| {
                                     s.stop_execution(&ex_id_stop, cx);
@@ -123,11 +122,11 @@ pub fn command_row(
                 })
                 .when(editable, |el| {
                     el.child(
-                        Button::new(SharedString::from(format!("{}-edit-{}", id_prefix, idx)))
+                        AppButton::new(SharedString::from(format!("{}-edit-{}", id_prefix, idx)))
                             .ghost()
-                            .small()
-                            .rounded(DesignTokens::RADIUS_SM)
+                            .icon_only_sm()
                             .icon(IconName::Settings2)
+                            .tooltip("Edit command")
                             .on_click(move |_, window, cx| {
                                 open_command_dialog(
                                     store_edit.clone(),
@@ -143,11 +142,11 @@ pub fn command_row(
                     )
                 })
                 .child(
-                    Button::new(SharedString::from(format!("{}-copy-{}", id_prefix, idx)))
+                    AppButton::new(SharedString::from(format!("{}-copy-{}", id_prefix, idx)))
                         .ghost()
-                        .small()
-                        .rounded(DesignTokens::RADIUS_SM)
+                        .icon_only_sm()
                         .icon(IconName::Copy)
+                        .tooltip("Copy command")
                         .on_click(move |_, window, cx| {
                             cx.write_to_clipboard(ClipboardItem::new_string(cmd_copy.clone()));
                             AppStore::toast_success("Command copied", window, cx);
@@ -155,11 +154,11 @@ pub fn command_row(
                 )
                 .when(editable, |el| {
                     el.child(
-                        Button::new(SharedString::from(format!("{}-del-{}", id_prefix, idx)))
+                        AppButton::new(SharedString::from(format!("{}-del-{}", id_prefix, idx)))
                             .ghost()
                             .small()
-                            .rounded(DesignTokens::RADIUS_SM)
                             .icon(IconName::Delete)
+                            .tooltip("Delete command")
                             .on_click(move |_, window, cx| {
                                 store_del.update(cx, |s, cx| {
                                     s.delete_command(&cmd_id_del, window, cx);

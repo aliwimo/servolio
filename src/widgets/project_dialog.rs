@@ -1,17 +1,18 @@
 use crate::app::AppStore;
 use crate::entities::{Application, COLOR_PRESETS, PROJECT_ICONS, ProjectType};
 use crate::features::project_ops::{discover_applications, inspect_project_path};
-use crate::shared::theme::DesignTokens;
 use crate::ui::form_field;
+use crate::ui::AppInput;
+use crate::ui::AppButton;
 use chrono::Utc;
 use gpui::{
     App, AppContext, Entity, Focusable, InteractiveElement, ParentElement, PathPromptOptions,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px, rgb,
 };
 use gpui_kit::component::WindowExt;
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::{Icon, Sizable};
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::theme::ActiveTheme;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -98,7 +99,7 @@ pub fn open_project_dialog(
                         div()
                             .flex()
                             .gap_2()
-                            .child(div().flex_1().child(Input::new(&path_input)))
+                            .child(div().flex_1().child(AppInput::new(&path_input)))
                             .when(is_local_machine, |el| {
                                 let path_in = path_input.clone();
                                 let name_in = name_input.clone();
@@ -106,9 +107,10 @@ pub fn open_project_dialog(
                                 let store_pick = store.clone();
                                 let mid = machine_id.clone();
                                 el.child(
-                                    Button::new("browse-dir")
+                                    AppButton::new("browse-dir")
                                         .label("Browse")
                                         .outline()
+                                        .tooltip("Browse for project directory")
                                         .on_click(move |_, window, cx| {
                                             let receiver = cx.prompt_for_paths(PathPromptOptions {
                                                 files: false,
@@ -161,9 +163,10 @@ pub fn open_project_dialog(
                                 let path_in = path_in.clone();
                                 let name_in = name_in.clone();
                                 let type_st = type_st.clone();
-                                Button::new("inspect-path")
+                                AppButton::new("inspect-path")
                                     .label("Detect")
                                     .outline()
+                                    .tooltip("Auto-detect project type and commands")
                                     .on_click(move |_, window, cx| {
                                         let path_val = path_in.read(cx).value().trim().to_string();
                                         let machine = store_inspect
@@ -197,7 +200,7 @@ pub fn open_project_dialog(
                             }),
                         cx,
                     ))
-                    .child(form_field("Project Name", Input::new(&name_input), cx))
+                    .child(form_field("Project Name", AppInput::new(&name_input), cx))
                     .child(form_field(
                         "Stack / Type",
                         div()
@@ -206,9 +209,10 @@ pub fn open_project_dialog(
                             .gap_1p5()
                             .children(ProjectType::all().iter().map(|&pt| {
                                 let st = type_state.clone();
-                                let btn = Button::new(("pt", pt as usize))
+                                let btn = AppButton::new(("pt", pt as usize))
                                     .label(pt.label())
-                                    .xsmall();
+                                    .xsmall()
+                                    .tooltip(format!("Set project type to {}", pt.label()));
                                 if cur_type == pt { btn.primary() } else { btn.outline() }
                                     .on_click(move |_, _, cx| {
                                         st.update(cx, |v, cx| {
@@ -291,21 +295,21 @@ pub fn open_project_dialog(
                     .justify_end()
                     .gap_2()
                             .child(
-                                Button::new("cancel-proj")
+                                AppButton::new("cancel-proj")
                                     .label("Cancel")
                                     .small()
-                                    .rounded(DesignTokens::RADIUS_SM)
                                     .outline()
+                                    .tooltip("Discard changes and close")
                                     .on_click(|_, window, cx| {
                                         window.close_dialog(cx);
                                     }),
                             )
                             .child(
-                                Button::new("save-proj")
+                                AppButton::new("save-proj")
                                     .label("Save Project")
                                     .small()
-                                    .rounded(DesignTokens::RADIUS_SM)
                                     .primary()
+                                    .tooltip("Save project")
                             .on_click(move |_, window, cx| {
                                 let path = path_in.read(cx).value().trim().to_string();
                                 let mut name = name_in.read(cx).value().trim().to_string();
@@ -373,7 +377,7 @@ pub fn open_discover_dialog(
                     .flex()
                     .flex_col()
                     .gap_2()
-                    .child(form_field("Parent Directory to Scan", Input::new(&dir_input), cx))
+                    .child(form_field("Parent Directory to Scan", AppInput::new(&dir_input), cx))
                     .child(
                         div()
                             .text_xs()
@@ -388,21 +392,21 @@ pub fn open_discover_dialog(
                     .justify_end()
                     .gap_2()
                     .child(
-                        Button::new("cancel-disc")
+                        AppButton::new("cancel-disc")
                             .label("Cancel")
                             .small()
-                            .rounded(DesignTokens::RADIUS_SM)
                             .outline()
+                            .tooltip("Cancel discovery")
                             .on_click(|_, window, cx| {
                                 window.close_dialog(cx);
                             }),
                     )
                     .child(
-                        Button::new("run-disc")
+                        AppButton::new("run-disc")
                             .label("Scan & Import")
                             .small()
-                            .rounded(DesignTokens::RADIUS_SM)
                             .primary()
+                            .tooltip("Scan directory and import projects")
                             .on_click(move |_, window, cx| {
                                 let parent = dir_in.read(cx).value().trim().to_string();
                                 let machine = store_scan.read(cx).selected_machine().cloned();

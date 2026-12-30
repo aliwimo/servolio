@@ -1,12 +1,13 @@
 use crate::app::AppStore;
 use crate::entities::{CommandItem, CommandScope};
-use crate::shared::theme::DesignTokens;
 use crate::ui::form_field;
+use crate::ui::AppInput;
+use crate::ui::AppButton;
 use chrono::Utc;
 use gpui::{App, AppContext, Entity, Focusable, ParentElement, Styled, Window, div};
 use gpui_kit::component::{Sizable, WindowExt};
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::button::ButtonVariants;
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::theme::ActiveTheme;
 use std::cell::Cell;
@@ -124,13 +125,13 @@ pub fn open_command_dialog(
                     .flex()
                     .flex_col()
                     .gap_3()
-                    .child(form_field("Name", Input::new(&name_input).small(), cx))
+                    .child(form_field("Name", AppInput::new(&name_input), cx))
                     .child(
                         div()
                             .font_family(cx.theme().mono_font_family.clone())
-                            .child(form_field("Shell Command", Input::new(&cmd_input).small(), cx)),
+                            .child(form_field("Shell Command", AppInput::new(&cmd_input), cx)),
                     )
-                    .child(form_field("Description", Input::new(&desc_input).small(), cx))
+                    .child(form_field("Description", AppInput::new(&desc_input), cx))
                     .child(form_field(
                         "Scope",
                         div()
@@ -138,10 +139,10 @@ pub fn open_command_dialog(
                             .gap_2()
                             .child({
                                 let st = scope_state.clone();
-                                let b = Button::new("scope-global")
+                                let b = AppButton::new("scope-global")
                                     .small()
-                                    .rounded(DesignTokens::RADIUS_SM)
-                                    .label("Global");
+                                    .label("Global")
+                                    .tooltip("Available on all machines and projects");
                                 if cur_scope == CommandScope::Global { b.primary() } else { b.outline() }
                                     .on_click(move |_, _, cx| {
                                         st.update(cx, |s, cx| { *s = CommandScope::Global; cx.notify(); });
@@ -149,10 +150,10 @@ pub fn open_command_dialog(
                             })
                             .child({
                                 let st = scope_state.clone();
-                                let b = Button::new("scope-machine")
+                                let b = AppButton::new("scope-machine")
                                     .small()
-                                    .rounded(DesignTokens::RADIUS_SM)
-                                    .label("Machine");
+                                    .label("Machine")
+                                    .tooltip("Available on the selected machine");
                                 if cur_scope == CommandScope::Machine { b.primary() } else { b.outline() }
                                     .on_click(move |_, _, cx| {
                                         st.update(cx, |s, cx| { *s = CommandScope::Machine; cx.notify(); });
@@ -160,10 +161,10 @@ pub fn open_command_dialog(
                             })
                             .child({
                                 let st = scope_state.clone();
-                                let b = Button::new("scope-project")
+                                let b = AppButton::new("scope-project")
                                     .small()
-                                    .rounded(DesignTokens::RADIUS_SM)
-                                    .label("Project");
+                                    .label("Project")
+                                    .tooltip("Available only in the selected project");
                                 if cur_scope == CommandScope::Project { b.primary() } else { b.outline() }
                                     .on_click(move |_, _, cx| {
                                         st.update(cx, |s, cx| { *s = CommandScope::Project; cx.notify(); });
@@ -179,15 +180,15 @@ pub fn open_command_dialog(
                                 div()
                                     .flex_1()
                                     .font_family(cx.theme().mono_font_family.clone())
-                                    .child(form_field("Working Directory", Input::new(&dir_input).small(), cx)),
+                                    .child(form_field("Working Directory", AppInput::new(&dir_input), cx)),
                             )
                             .child(
                                 div()
                                     .w(gpui::px(140.0))
-                                    .child(form_field("Timeout (secs)", Input::new(&timeout_input).small(), cx)),
+                                    .child(form_field("Timeout (secs)", AppInput::new(&timeout_input), cx)),
                             ),
                     )
-                    .child(form_field("Tags (comma-separated)", Input::new(&tags_input).small(), cx))
+                    .child(form_field("Tags (comma-separated)", AppInput::new(&tags_input), cx))
                     .child(
                         Switch::new("cmd-confirm")
                             .checked(cur_confirm)
@@ -207,21 +208,21 @@ pub fn open_command_dialog(
                     .justify_end()
                     .gap_2()
                     .child(
-                        Button::new("cancel-cmd")
+                        AppButton::new("cancel-cmd")
                             .label("Cancel")
                             .small()
-                            .rounded(DesignTokens::RADIUS_SM)
                             .outline()
+                            .tooltip("Discard changes and close")
                             .on_click(|_, window, cx| {
                                 window.close_dialog(cx);
                             }),
                     )
                     .child(
-                        Button::new("save-cmd")
+                        AppButton::new("save-cmd")
                             .label("Save Command")
                             .small()
-                            .rounded(DesignTokens::RADIUS_SM)
                             .primary()
+                            .tooltip("Save command")
                             .on_click(move |_, window, cx| {
                                 let name = name_in.read(cx).value().trim().to_string();
                                 let command = cmd_in.read(cx).value().trim().to_string();

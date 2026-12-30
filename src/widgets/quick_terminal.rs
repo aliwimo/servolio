@@ -1,14 +1,14 @@
 use crate::app::AppStore;
 use crate::shared::theme::DesignTokens;
-use crate::ui::{execution_status_badge, mono_text};
+use crate::ui::{AppInput, AppButton, execution_status_badge, mono_text};
 use gpui::{
     AppContext, ClipboardItem, Context, Entity, InteractiveElement, IntoElement, KeyDownEvent,
     ParentElement, Render, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::button::ButtonVariants;
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::theme::ActiveTheme;
 
@@ -144,11 +144,11 @@ impl Render for QuickTerminal {
                                                 })
                                                 .when(is_running, |d| {
                                                     d.child(
-                                                        Button::new("term-stop")
+                                                        AppButton::new("term-stop")
                                                             .label("Stop")
                                                             .danger()
-                                                            .rounded(DesignTokens::RADIUS_SM)
                                                             .xsmall()
+                                                            .tooltip("Stop running command")
                                                             .on_click(move |_, _, cx| {
                                                                 store_s.update(cx, |s, cx| {
                                                                     s.stop_execution(
@@ -160,11 +160,11 @@ impl Render for QuickTerminal {
                                                     )
                                                 })
                                                 .child(
-                                                    Button::new("term-copy")
+                                                    AppButton::new("term-copy")
                                                         .ghost()
                                                         .xsmall()
-                                                        .rounded(DesignTokens::RADIUS_SM)
                                                         .icon(IconName::Copy)
+                                                        .tooltip("Copy terminal output")
                                                         .on_click(move |_, window, cx| {
                                                             cx.write_to_clipboard(
                                                                 ClipboardItem::new_string(
@@ -179,11 +179,11 @@ impl Render for QuickTerminal {
                                                         }),
                                                 )
                                                 .child(
-                                                    Button::new("term-clear")
+                                                    AppButton::new("term-clear")
                                                         .ghost()
                                                         .xsmall()
-                                                        .rounded(DesignTokens::RADIUS_SM)
                                                         .icon(IconName::Close)
+                                                        .tooltip("Clear terminal output")
                                                         .on_click(move |_, _, cx| {
                                                             store_c.update(cx, |s, cx| {
                                                                 s.terminal_execution_id = None;
@@ -266,14 +266,13 @@ impl Render for QuickTerminal {
                             .flex_1()
                             .min_w_0()
                             .font_family(cx.theme().mono_font_family.clone())
-                            .child(Input::new(&self.input_state).small().appearance(false)),
+                            .child(AppInput::new(&self.input_state).ghost()),
                     )
                     .child(
                         div()
                             .flex_shrink_0()
                             .px_2()
                             .py(px(3.0))
-                            .rounded(DesignTokens::RADIUS_SM)
                             .bg(cx.theme().muted)
                             .border_1()
                             .border_color(cx.theme().border)
@@ -286,23 +285,23 @@ impl Render for QuickTerminal {
                             ),
                     )
                     .child(
-                        Button::new("quick-run-btn")
+                        AppButton::new("quick-run-btn")
                             .primary()
                             .small()
-                            .rounded(DesignTokens::RADIUS_SM)
                             .icon(IconName::Play)
                             .label("Run")
+                            .tooltip("Run command")
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.run_current(window, cx);
                             })),
                     )
                     .child(
-                        Button::new("quick-term-collapse")
+                        AppButton::new("quick-term-collapse")
                             .outline()
                             .small()
-                            .rounded(DesignTokens::RADIUS_SM)
                             .icon(IconName::SquareTerminal)
                             .label(if is_open { "Hide" } else { "Output" })
+                            .tooltip(if is_open { "Hide terminal output" } else { "Show terminal output" })
                             .on_click(move |_, _, cx| {
                                 store_toggle.update(cx, |s, cx| {
                                     s.terminal_open = !s.terminal_open;
