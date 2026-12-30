@@ -1,65 +1,55 @@
+mod app;
+mod entities;
+mod features;
+mod pages;
+mod shared;
+mod ui;
+mod widgets;
 
+use app::ServolioShell;
 use gpui::{
-    App, AppContext, Bounds, Context, IntoElement, ParentElement,
-    QuitMode, Render, SharedString, Styled, TaskExt, Window,
-    WindowBounds, WindowOptions, div, px, rgb, size,
+    AppContext, Bounds, KeyBinding, Menu, MenuItem, QuitMode, TaskExt, WindowBounds,
+    WindowOptions, actions, px, size,
 };
-use gpui_platform::application;
+use gpui_kit::component::Root;
+use shared::assets::{AppAssets, set_macos_dock_icon};
 
-struct Servolio {
-    title: SharedString,
-}
-
-impl Render for Servolio {
-    fn render(
-        &mut self,
-        _window: &mut Window,
-        _cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .justify_center()
-            .items_center()
-            .gap_3()
-            .bg(rgb(0x18181b))
-            .text_color(rgb(0xffffff))
-            .child(
-                div()
-                    .text_3xl()
-                    .child(self.title.clone()),
-            )
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(rgb(0xa1a1aa))
-                    .child("Local and remote server management"),
-            )
-    }
-}
+actions!(servolio, [Quit]);
 
 fn main() {
-    application()
+    gpui_kit::application()
+        .with_assets(AppAssets)
         .with_quit_mode(QuitMode::LastWindowClosed)
-        .run(|cx: &mut App| {
-            let bounds = Bounds::centered(
-                None,
-                size(px(1100.0), px(720.0)),
-                cx,
-            );
+        .run(|cx| {
+            set_macos_dock_icon();
+            let _ = cx.text_system().add_fonts(vec![
+                std::borrow::Cow::Borrowed(include_bytes!("assets/fonts/Roboto-Regular.ttf")),
+                std::borrow::Cow::Borrowed(include_bytes!("assets/fonts/RobotoMono-Regular.ttf")),
+            ]);
+            gpui_kit::init(cx);
+
+            cx.on_action(|_: &Quit, cx| cx.quit());
+            cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+            cx.set_menus(vec![Menu {
+                name: "ServolioRust".into(),
+                items: vec![MenuItem::action("Quit ServolioRust", Quit)],
+                disabled: false,
+            }]);
+
+            let bounds = Bounds::centered(None, size(px(1200.0), px(780.0)), cx);
 
             cx.open_window(
                 WindowOptions {
-                    window_bounds: Some(
-                        WindowBounds::Windowed(bounds)
-                    ),
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    titlebar: Some(gpui::TitlebarOptions {
+                        appears_transparent: true,
+                        ..Default::default()
+                    }),
                     ..Default::default()
                 },
-                |_, cx| {
-                    cx.new(|_| Servolio {
-                        title: "Servolio".into(),
-                    })
+                |window, cx| {
+                    let shell = cx.new(|cx| ServolioShell::new(window, cx));
+                    cx.new(|cx| Root::new(shell, window, cx))
                 },
             )
             .detach_and_log_err(cx);

@@ -1,0 +1,304 @@
+use crate::app::{AppRoute, AppStore};
+use crate::entities::CommandScope;
+use crate::shared::theme::DesignTokens;
+use crate::ui::{
+    command_row, empty_state, mono_text, page_container, section_header, stack_badge, surface_card,
+};
+use crate::widgets::command_dialog::open_command_dialog;
+use crate::widgets::project_dialog::open_project_dialog;
+use crate::widgets::yaml_editor_dialog::open_yaml_editor_dialog;
+use gpui::{
+    AppContext, Context, Entity, Hsla, InteractiveElement, IntoElement, ParentElement, Render,
+    Styled, Window, div, prelude::FluentBuilder as _, px, rgb,
+};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::theme::ActiveTheme;
+use gpui_kit::component::{Icon, Sizable};
+
+pub struct ProjectDetailPage {
+    store: Entity<AppStore>,
+    search_input: Entity<InputState>,
+}
+
+impl ProjectDetailPage {
+    pub fn new(store: Entity<AppStore>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let search_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Filter commands..."));
+        Self {
+            store,
+            search_input,
+        }
+    }
+}
+
+impl Render for ProjectDetailPage {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let query = self.search_input.read(cx).value().trim().to_lowercase();
+        let state = self.store.read(cx);
+
+        let app_id = match &state.route {
+            AppRoute::ProjectDetail(id) => id.clone(),
+            _ => String::new(),
+        };
+
+        let Some(app) = state.applications.iter().find(|a| a.id == app_id).cloned() else {
+            return div()
+                .p(DesignTokens::PAGE_PADDING)
+                .child(empty_state(
+                    "Project not found",
+                    "Select a project from the Projects view.",
+                    IconName::Folder,
+                    cx,
+                ))
+                .into_any_element();
+        };
+
+        let machine = state
+            .machines
+            .iter()
+            .find(|m| m.id == app.machine_id)
+            .cloned();
+
+        let cmds: Vec<_> = state
+            .commands_for_project(&app.id)
+            .into_iter()
+            .filter(|c| {
+                query.is_empty()
+                    || c.name.to_lowercase().contains(&query)
+                    || c.command.to_lowercase().contains(&query)
+                    || c.tags.iter().any(|t| t.to_lowercase().contains(&query))
+            })
+            .cloned()
+            .collect();
+
+        let accent: Hsla = rgb(app.color().hex).into();
+        let icon = app.icon();
+
+        let store_back = self.store.clone();
+        let store_add = self.store.clone();
+        let store_yaml_btn = self.store.clone();
+        let store_menu_edit = self.store.clone();
+        let store_menu_del = self.store.clone();
+
+        let app_add = app.clone();
+        let app_yaml_btn = app.clone();
+        let app_menu_edit = app.clone();
+        let aid_menu_del = app.id.clone();
+        let machine_yaml = machine.clone();
+
+        div()
+            .id("project-detail-scroll")
+            .size_full()
+            .overflow_y_scrollbar()
+            .p(DesignTokens::PAGE_PADDING)
+            .child(
+                page_container()
+                    // Project identity & context header card
+                    .child(
+                        surface_card(cx)
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_4()
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .items_center()
+                                    .gap_3()
+                                    .child(
+                                        Button::new("proj-back")
+                                            .ghost()
+                                            .small()
+                                            .rounded(DesignTokens::RADIUS_SM)
+                                            .icon(IconName::ArrowLeft)
+                                            .on_click(move |_, _, cx| {
+                                                store_back.update(cx, |s, cx| {
+                                                    s.navigate(AppRoute::Projects, cx);
+                                                });
+                                            }),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_shrink_0()
+                                            .size(px(36.0))
+                                            .rounded(DesignTokens::RADIUS_MD)
+                                            .bg(accent.opacity(0.14))
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .child(Icon::new(icon).small().text_color(accent)),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .flex()
+                                            .flex_col()
+                                            .gap_0p5()
+                                            .child(
+                                                div()
+                                                    .flex()
+                                                    .items_center()
+                                                    .gap_2()
+                                                    .child(
+                                                        div()
+                                                            .text_base()
+                                                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                                                            .text_color(cx.theme().foreground)
+                                                            .truncate()
+                                                            .child(app.name.clone()),
+                                                    )
+                                                    .child(stack_badge(app.project_type, cx)),
+                                            )
+                                            .child(
+                                                mono_text(app.display_path(), cx)
+                                                    .text_xs()
+                                                    .text_color(cx.theme().muted_foreground)
+                                                    .truncate(),
+                                            ),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex_shrink_0()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1p5()
+                                    .when_some(machine_yaml, |el, m| {
+                                        el.child(
+                                            Button::new("proj-yaml-btn")
+                                                .outline()
+                                                .small()
+                                                .rounded(DesignTokens::RADIUS_SM)
+                                                .icon(IconName::FileText)
+                                                .label("YAML")
+                                                .on_click(move |_, window, cx| {
+                                                    open_yaml_editor_dialog(
+                                                        store_yaml_btn.clone(),
+                                                        m.clone(),
+                                                        app_yaml_btn.clone(),
+                                                        window,
+                                                        cx,
+                                                    );
+                                                }),
+                                        )
+                                    })
+                                    .child(
+                                        Button::new("proj-more-menu")
+                                            .ghost()
+                                            .small()
+                                            .rounded(DesignTokens::RADIUS_SM)
+                                            .icon(IconName::Ellipsis)
+                                            .dropdown_menu(move |menu, _, _| {
+                                                let s_edit = store_menu_edit.clone();
+                                                let s_del = store_menu_del.clone();
+                                                let a_edit = app_menu_edit.clone();
+                                                let aid_del = aid_menu_del.clone();
+
+                                                menu.item(
+                                                    PopupMenuItem::new("Customize appearance")
+                                                        .icon(IconName::Palette)
+                                                        .on_click(move |_, window, cx| {
+                                                            open_project_dialog(
+                                                                s_edit.clone(),
+                                                                Some(a_edit.clone()),
+                                                                window,
+                                                                cx,
+                                                            );
+                                                        }),
+                                                )
+                                                .separator()
+                                                .item(
+                                                    PopupMenuItem::new("Remove project")
+                                                        .icon(IconName::Delete)
+                                                        .on_click(move |_, window, cx| {
+                                                            s_del.update(cx, |s, cx| {
+                                                                s.delete_application(
+                                                                    &aid_del, window, cx,
+                                                                );
+                                                            });
+                                                        }),
+                                                )
+                                            }),
+                                    ),
+                            ),
+                    )
+                    // Project commands list
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(DesignTokens::GAP_SM)
+                            .child(section_header(
+                                "PROJECT COMMANDS",
+                                Some(cmds.len()),
+                                Some(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(
+                                            div()
+                                                .w(px(210.0))
+                                                .child(Input::new(&self.search_input).small()),
+                                        )
+                                        .child(
+                                            Button::new("proj-add-cmd")
+                                                .primary()
+                                                .small()
+                                                .rounded(DesignTokens::RADIUS_SM)
+                                                .icon(IconName::Plus)
+                                                .label("Add Command")
+                                                .on_click(move |_, window, cx| {
+                                                    open_command_dialog(
+                                                        store_add.clone(),
+                                                        None,
+                                                        CommandScope::Project,
+                                                        Some(app_add.machine_id.clone()),
+                                                        Some(app_add.id.clone()),
+                                                        Some(app_add.path.clone()),
+                                                        window,
+                                                        cx,
+                                                    );
+                                                }),
+                                        )
+                                        .into_any_element(),
+                                ),
+                                cx,
+                            ))
+                            .when(cmds.is_empty(), |el| {
+                                el.child(empty_state(
+                                    "No commands in this project",
+                                    "Add a command or edit .servolio/commands.yaml using the YAML button above.",
+                                    IconName::SquareTerminal,
+                                    cx,
+                                ))
+                            })
+                            .children(cmds.into_iter().enumerate().map(|(idx, cmd)| {
+                                let latest_exec = state
+                                    .executions
+                                    .iter()
+                                    .find(|e| e.command_id.as_deref() == Some(&cmd.id))
+                                    .cloned();
+                                command_row(
+                                    "pcmd",
+                                    idx,
+                                    cmd,
+                                    latest_exec,
+                                    true,
+                                    false,
+                                    self.store.clone(),
+                                    cx,
+                                )
+                            })),
+                    ),
+            )
+            .into_any_element()
+    }
+}

@@ -1,0 +1,5 @@
+commands:
+- name: Cargo check
+  shell: cargo check
+  description: Check command
+  require_confirmation: false

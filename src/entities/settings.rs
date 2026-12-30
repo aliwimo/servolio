@@ -1,0 +1,126 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ThemePreference {
+    Light,
+    Dark,
+    System,
+}
+
+impl ThemePreference {
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Light => "Light",
+            Self::Dark => "Dark",
+            Self::System => "System",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ShortcutAction {
+    CommandCenter,
+    ToggleTerminal,
+    OpenSettings,
+    GoOverview,
+    AddMachine,
+}
+
+impl ShortcutAction {
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::CommandCenter => "Command Center",
+            Self::ToggleTerminal => "Toggle Quick Terminal",
+            Self::OpenSettings => "Open Settings",
+            Self::GoOverview => "Go to Overview",
+            Self::AddMachine => "Add Remote Machine",
+        }
+    }
+
+    pub fn default_key(&self) -> &'static str {
+        match self {
+            Self::CommandCenter => "Mod+K",
+            Self::ToggleTerminal => "Mod+J",
+            Self::OpenSettings => "Mod+,",
+            Self::GoOverview => "Mod+1",
+            Self::AddMachine => "Mod+Shift+N",
+        }
+    }
+
+    pub fn all() -> &'static [ShortcutAction] {
+        &[
+            Self::CommandCenter,
+            Self::ToggleTerminal,
+            Self::OpenSettings,
+            Self::GoOverview,
+            Self::AddMachine,
+        ]
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ShortcutBinding {
+    pub action: ShortcutAction,
+    pub binding: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppSettings {
+    pub theme: ThemePreference,
+    pub default_ssh_port: u16,
+    pub default_ssh_key: String,
+    pub auto_connect_remote: bool,
+    pub auto_open_terminal: bool,
+    pub shortcuts: Vec<ShortcutBinding>,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            theme: ThemePreference::System,
+            default_ssh_port: 22,
+            default_ssh_key: "~/.ssh/id_ed25519".to_string(),
+            auto_connect_remote: false,
+            auto_open_terminal: true,
+            shortcuts: ShortcutAction::all()
+                .iter()
+                .map(|&action| ShortcutBinding {
+                    action,
+                    binding: action.default_key().to_string(),
+                })
+                .collect(),
+        }
+    }
+}
+
+impl AppSettings {
+    pub fn shortcut_for(&self, action: ShortcutAction) -> String {
+        self.shortcuts
+            .iter()
+            .find(|s| s.action == action)
+            .map(|s| s.binding.clone())
+            .unwrap_or_else(|| action.default_key().to_string())
+    }
+
+    pub fn set_shortcut(&mut self, action: ShortcutAction, binding: String) {
+        if let Some(entry) = self.shortcuts.iter_mut().find(|s| s.action == action) {
+            entry.binding = binding;
+        } else {
+            self.shortcuts.push(ShortcutBinding { action, binding });
+        }
+    }
+
+    pub fn reset_shortcut(&mut self, action: ShortcutAction) {
+        self.set_shortcut(action, action.default_key().to_string());
+    }
+
+    pub fn reset_all_shortcuts(&mut self) {
+        self.shortcuts = ShortcutAction::all()
+            .iter()
+            .map(|&action| ShortcutBinding {
+                action,
+                binding: action.default_key().to_string(),
+            })
+            .collect();
+    }
+}
