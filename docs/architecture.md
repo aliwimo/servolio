@@ -1,0 +1,5 @@
+- Use **Feature-Sliced Design (FSD)**
+- Follow the **Single Responsibility Principle (SRP)**.
+- Keep code simple, modular, and reusable.
+- Separate UI, business logic, and infrastructure.
+- Avoid duplicated code and unnecessary abstractions.

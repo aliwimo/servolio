@@ -1,0 +1,7 @@
+- use gpui-kit for ui components
+- for fonts, use `roboto` for ui interfaces, `roboto mono` for code and commands.
+- components should be reusable
+- manage themes from global file, it must have light and dark mode.
+- Use shared `src/ui/` components everywhere.
+- Keep spacing, typography, borders, and border radius consistent across all screens.
+- Do not introduce a second styling system.
