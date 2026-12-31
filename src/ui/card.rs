@@ -6,7 +6,7 @@ use gpui_kit::component::theme::ActiveTheme;
 pub fn surface_card(cx: &App) -> Div {
     let pal = studio_palette(cx);
     div()
-        .bg(pal.surface_lowest)
+        .bg(pal.card)
         .border_1()
         .border_color(pal.outline_variant)
         .rounded(DesignTokens::RADIUS_LG)
@@ -15,12 +15,12 @@ pub fn surface_card(cx: &App) -> Div {
         .py(DesignTokens::CARD_PADDING_Y)
 }
 
-/// Unified grouped list container (`rounded-lg`, `bg-surface-container-lowest`, `1px` border, `shadow-xs`).
+/// Unified grouped list container (`rounded-lg`, elevated `pal.card`, `1px` border, `shadow-xs`).
 pub fn grouped_list_card(cx: &App) -> Div {
     let pal = studio_palette(cx);
     div()
         .w_full()
-        .bg(pal.surface_lowest)
+        .bg(pal.card)
         .border_1()
         .border_color(pal.outline_variant)
         .rounded(DesignTokens::RADIUS_LG)
@@ -50,7 +50,7 @@ pub fn command_pill(cmd: impl Into<SharedString>, cx: &App) -> Div {
         .px_2()
         .py(px(2.0))
         .rounded(DesignTokens::RADIUS_SM)
-        .bg(pal.surface_container)
+        .bg(pal.tag_bg)
         .font_family(cx.theme().mono_font_family.clone())
         .text_xs()
         .text_color(pal.on_surface_variant)
@@ -59,7 +59,7 @@ pub fn command_pill(cmd: impl Into<SharedString>, cx: &App) -> Div {
         .child(cmd.into())
 }
 
-/// Small muted rectangular tag (`minima-web`, `machine`, `System`) matching Stitch `rounded-sm bg-surface-container`.
+/// Small muted rectangular tag (`minima-web`, `machine`, `System`) matching Stitch `rounded-sm`.
 pub fn subtle_pill(label: impl Into<SharedString>, cx: &App) -> Div {
     let pal = studio_palette(cx);
     div()
@@ -67,7 +67,7 @@ pub fn subtle_pill(label: impl Into<SharedString>, cx: &App) -> Div {
         .px_2()
         .py(px(2.0))
         .rounded(DesignTokens::RADIUS_SM)
-        .bg(pal.surface_container)
+        .bg(pal.tag_bg)
         .text_xs()
         .font_weight(gpui::FontWeight::SEMIBOLD)
         .text_color(pal.on_surface_variant)

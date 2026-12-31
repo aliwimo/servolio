@@ -88,7 +88,11 @@ impl Render for QuickTerminal {
                         .w_full()
                         .border_b_1()
                         .border_color(pal.outline_variant)
-                        .bg(pal.surface)
+                        .bg(if pal.is_dark {
+                            pal.surface_lowest
+                        } else {
+                            pal.surface
+                        })
                         .flex()
                         .flex_col()
                         .when_some(active_exec.as_ref(), |panel, exec| {
@@ -256,7 +260,7 @@ impl Render for QuickTerminal {
                             this.run_current(window, cx);
                         }
                     }))
-                    // White bordered input box with emerald `$` prompt
+                    // Bordered input box with emerald `$` prompt
                     .child(
                         div()
                             .flex_1()
@@ -264,7 +268,7 @@ impl Render for QuickTerminal {
                             .px_3()
                             .py_1()
                             .rounded(DesignTokens::RADIUS_MD)
-                            .bg(pal.surface_lowest)
+                            .bg(pal.card)
                             .border_1()
                             .border_color(pal.outline_variant)
                             .flex()
@@ -274,7 +278,7 @@ impl Render for QuickTerminal {
                                 mono_text("$", cx)
                                     .text_size(px(13.0))
                                     .font_weight(gpui::FontWeight::MEDIUM)
-                                    .text_color(pal.primary),
+                                    .text_color(pal.text_accent),
                             )
                             .child(
                                 div()
@@ -291,7 +295,7 @@ impl Render for QuickTerminal {
                             .px_2p5()
                             .py_1p5()
                             .rounded(DesignTokens::RADIUS_MD)
-                            .bg(pal.surface_lowest)
+                            .bg(pal.card)
                             .border_1()
                             .border_color(pal.outline_variant)
                             .max_w(px(260.0))

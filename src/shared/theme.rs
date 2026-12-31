@@ -61,13 +61,27 @@ pub struct StudioPalette {
     pub surface_low: Hsla,
     pub surface_container: Hsla,
     pub surface_high: Hsla,
+    pub surface_highest: Hsla,
+    /// Elevated surface for grouped cards, inputs, and active navigation pills:
+    /// `surface-container-lowest` (`#FFFFFF`) in Light mode, `surface-container` (`#161A23`) in Dark mode.
+    pub card: Hsla,
+    /// Hover background for rows inside a grouped card or navigation rail:
+    /// `surface-container-low` (`#F2F4F6`) in Light mode, `surface-container-high` (`#1F2430`) in Dark mode.
+    pub card_hover: Hsla,
+    /// Pill / tag surface inside cards:
+    /// `surface-container` (`#ECEEF0`) in Light mode, `surface-container-high` (`#1F2430`) in Dark mode.
+    pub tag_bg: Hsla,
     pub on_surface: Hsla,
     pub on_surface_variant: Hsla,
     pub outline: Hsla,
     pub outline_variant: Hsla,
     pub primary: Hsla,
     pub primary_container: Hsla,
+    pub on_primary_container: Hsla,
     pub on_primary: Hsla,
+    /// Crisp emerald text/icon accent (`primary` `#0F766E` in Light mode, `inverse-primary` `#34D399` in Dark mode).
+    pub text_accent: Hsla,
+    pub secondary: Hsla,
     pub accent: Hsla,
     pub success: Hsla,
     pub success_container: Hsla,
@@ -76,6 +90,7 @@ pub struct StudioPalette {
     pub warning_container: Hsla,
     pub on_warning_container: Hsla,
     pub error: Hsla,
+    pub on_error: Hsla,
     pub error_container: Hsla,
     pub on_error_container: Hsla,
 }
@@ -91,13 +106,20 @@ pub fn studio_palette(cx: &App) -> StudioPalette {
             surface_low: hex(0xF2F4F6),
             surface_container: hex(0xECEEF0),
             surface_high: hex(0xE6E8EA),
+            surface_highest: hex(0xE0E3E5),
+            card: hex(0xFFFFFF),
+            card_hover: hex(0xF2F4F6),
+            tag_bg: hex(0xECEEF0),
             on_surface: hex(0x191C1E),
             on_surface_variant: hex(0x434655),
             outline: hex(0x737686),
             outline_variant: hex(0xE2E8F0),
             primary: hex(0x0F766E),
             primary_container: hex(0x115E59),
+            on_primary_container: hex(0xF0FDFA),
             on_primary: hex(0xFFFFFF),
+            text_accent: hex(0x0F766E),
+            secondary: hex(0x466460),
             accent: hex(0x0D9488),
             success: hex(0x059669),
             success_container: hex(0xECFDF5),
@@ -106,34 +128,43 @@ pub fn studio_palette(cx: &App) -> StudioPalette {
             warning_container: hex(0xFFFBEB),
             on_warning_container: hex(0x78350F),
             error: hex(0xBA1A1A),
+            on_error: hex(0xFFFFFF),
             error_container: hex(0xFFDAD6),
             on_error_container: hex(0x93000A),
         }
     } else {
         StudioPalette {
             is_dark: true,
-            surface: hex(0x101415),
-            surface_lowest: hex(0x0B0F10),
-            surface_low: hex(0x191C1E),
-            surface_container: hex(0x1D2022),
-            surface_high: hex(0x272A2C),
-            on_surface: hex(0xE0E3E5),
-            on_surface_variant: hex(0xC3C6D7),
-            outline: hex(0x889391),
-            outline_variant: hex(0x3E4947),
-            primary: hex(0x80D5CB),
-            primary_container: hex(0x0F766E),
-            on_primary: hex(0x003733),
+            surface: hex(0x090B0F),
+            surface_lowest: hex(0x06080B),
+            surface_low: hex(0x10131A),
+            surface_container: hex(0x161A23),
+            surface_high: hex(0x1F2430),
+            surface_highest: hex(0x282E3D),
+            card: hex(0x161A23),
+            card_hover: hex(0x1F2430),
+            tag_bg: hex(0x1F2430),
+            on_surface: hex(0xF4F4F5),
+            on_surface_variant: hex(0xA1A1AA),
+            outline: hex(0x71717A),
+            outline_variant: hex(0x262B36),
+            primary: hex(0x0F766E),
+            primary_container: hex(0x064E3B),
+            on_primary_container: hex(0x6EE7B7),
+            on_primary: hex(0xFFFFFF),
+            text_accent: hex(0x34D399),
+            secondary: hex(0x115E59),
             accent: hex(0x0D9488),
-            success: hex(0x10B981),
+            success: hex(0x059669),
             success_container: hex(0x064E3B),
-            on_success_container: hex(0xA7F3D0),
+            on_success_container: hex(0x6EE7B7),
             warning: hex(0xF59E0B),
-            warning_container: hex(0x78350F),
+            warning_container: hex(0x451A03),
             on_warning_container: hex(0xFDE68A),
-            error: hex(0xFFB4AB),
-            error_container: hex(0x93000A),
-            on_error_container: hex(0xFFDAD6),
+            error: hex(0xF87171),
+            on_error: hex(0x450A0A),
+            error_container: hex(0x7F1D1D),
+            on_error_container: hex(0xFECACA),
         }
     }
 }
@@ -142,7 +173,7 @@ fn hex(v: u32) -> Hsla {
     rgb(v).into()
 }
 
-/// Apply global theme mode with Servolio Studio's cool porcelain & deep emerald teal palette
+/// Apply global theme mode with Servolio Studio's cool porcelain & deep slate dark palette
 /// (`docs/design.md`) and enforce `Roboto` (UI) and `Roboto Mono` (code/commands).
 pub fn apply_theme(pref: ThemePreference, window: Option<&mut Window>, cx: &mut App) {
     let mode = match pref {
@@ -179,6 +210,15 @@ pub fn apply_theme(pref: ThemePreference, window: Option<&mut Window>, cx: &mut 
             c.accent = hex(0xF2F4F6);
             c.accent_foreground = hex(0x191C1E);
 
+            c.popover = hex(0xFFFFFF);
+            c.popover_foreground = hex(0x191C1E);
+            c.title_bar = hex(0xF2F4F6);
+            c.title_bar_border = hex(0xE2E8F0);
+            c.list = hex(0xFFFFFF);
+            c.list_hover = hex(0xF2F4F6);
+            c.list_active = hex(0xECEEF0);
+            c.list_active_border = hex(0x0F766E);
+
             // Left Navigation Rail (#F2F4F6) with pure white active pills
             c.sidebar = hex(0xF2F4F6);
             c.sidebar_foreground = hex(0x191C1E);
@@ -204,55 +244,151 @@ pub fn apply_theme(pref: ThemePreference, window: Option<&mut Window>, cx: &mut 
             c.button_primary_active = hex(0x134E4A);
             c.button_primary_foreground = hex(0xFFFFFF);
 
+            c.button_secondary = hex(0xFFFFFF);
+            c.button_secondary_hover = hex(0xF2F4F6);
+            c.button_secondary_active = hex(0xECEEF0);
+            c.button_secondary_foreground = hex(0x191C1E);
+
             c.info = hex(0x0D9488);
             c.success = hex(0x059669);
             c.danger = hex(0xBA1A1A);
+            c.danger_hover = hex(0x93000A);
+            c.danger_active = hex(0x690005);
+            c.danger_foreground = hex(0xFFFFFF);
+            c.button_danger = hex(0xFFDAD6);
+            c.button_danger_hover = hex(0xBA1A1A);
+            c.button_danger_active = hex(0x93000A);
+            c.button_danger_foreground = hex(0x93000A);
             c.warning = hex(0xB45309);
         } else {
-            // Dark mode tokens from docs/design.md
-            c.background = hex(0x0B0F10);
-            c.secondary = hex(0x101415);
-            c.secondary_hover = hex(0x191C1E);
-            c.secondary_active = hex(0x1D2022);
-            c.secondary_foreground = hex(0xE0E3E5);
+            // Dark mode tokens from docs/design.md & Stitch dark redesign
+            c.background = hex(0x161A23);
+            c.secondary = hex(0x090B0F);
+            c.secondary_hover = hex(0x1F2430);
+            c.secondary_active = hex(0x282E3D);
+            c.secondary_foreground = hex(0xF4F4F5);
 
-            c.muted = hex(0x1D2022);
-            c.muted_foreground = hex(0xC3C6D7);
-            c.foreground = hex(0xE0E3E5);
-            c.border = hex(0x3E4947);
-            c.input = hex(0x3E4947);
-            c.ring = hex(0x80D5CB);
-            c.accent = hex(0x1D2022);
-            c.accent_foreground = hex(0xE0E3E5);
+            c.muted = hex(0x1F2430);
+            c.muted_foreground = hex(0xA1A1AA);
+            c.foreground = hex(0xF4F4F5);
+            c.border = hex(0x262B36);
+            c.input = hex(0x262B36);
+            c.ring = hex(0x0F766E);
+            c.accent = hex(0x1F2430);
+            c.accent_foreground = hex(0xF4F4F5);
+            c.caret = hex(0x34D399);
 
-            c.sidebar = hex(0x191C1E);
-            c.sidebar_foreground = hex(0xE0E3E5);
-            c.sidebar_border = hex(0x3E4947);
-            c.sidebar_accent = hex(0x0B0F10);
-            c.sidebar_accent_foreground = hex(0xE0E3E5);
+            c.popover = hex(0x161A23);
+            c.popover_foreground = hex(0xF4F4F5);
+            c.title_bar = hex(0x090B0F);
+            c.title_bar_border = hex(0x262B36);
+            c.status_bar = hex(0x10131A);
+            c.status_bar_border = hex(0x262B36);
+            c.list = hex(0x161A23);
+            c.list_hover = hex(0x1F2430);
+            c.list_active = hex(0x282E3D);
+            c.list_active_border = hex(0x0F766E);
+            c.scrollbar = hex(0x090B0F).opacity(0.0);
+            c.scrollbar_thumb = hex(0x282E3D);
+            c.scrollbar_thumb_hover = hex(0x71717A);
+
+            c.sidebar = hex(0x10131A);
+            c.sidebar_foreground = hex(0xF4F4F5);
+            c.sidebar_border = hex(0x262B36);
+            c.sidebar_accent = hex(0x161A23);
+            c.sidebar_accent_foreground = hex(0xF4F4F5);
             c.sidebar_primary = hex(0x0F766E);
-            c.sidebar_primary_foreground = hex(0xA3FAEF);
+            c.sidebar_primary_foreground = hex(0xFFFFFF);
 
             c.primary = hex(0x0F766E);
-            c.primary_hover = hex(0x0D9488);
-            c.primary_active = hex(0x115E59);
+            c.primary_hover = hex(0x115E59);
+            c.primary_active = hex(0x134E4A);
             c.primary_foreground = hex(0xFFFFFF);
 
-            c.button = hex(0x0B0F10);
-            c.button_hover = hex(0x191C1E);
-            c.button_active = hex(0x272A2C);
-            c.button_foreground = hex(0xE0E3E5);
+            c.button = hex(0x161A23);
+            c.button_hover = hex(0x1F2430);
+            c.button_active = hex(0x282E3D);
+            c.button_foreground = hex(0xF4F4F5);
 
             c.button_primary = hex(0x0F766E);
-            c.button_primary_hover = hex(0x0D9488);
-            c.button_primary_active = hex(0x115E59);
+            c.button_primary_hover = hex(0x115E59);
+            c.button_primary_active = hex(0x134E4A);
             c.button_primary_foreground = hex(0xFFFFFF);
 
-            c.info = hex(0x80D5CB);
-            c.success = hex(0x10B981);
-            c.danger = hex(0xFFB4AB);
-            c.warning = hex(0xFFB598);
+            c.button_secondary = hex(0x161A23);
+            c.button_secondary_hover = hex(0x1F2430);
+            c.button_secondary_active = hex(0x282E3D);
+            c.button_secondary_foreground = hex(0xF4F4F5);
+
+            c.link = hex(0x34D399);
+            c.link_hover = hex(0x6EE7B7);
+            c.link_active = hex(0x10B981);
+
+            c.info = hex(0x34D399);
+            c.success = hex(0x059669);
+            c.danger = hex(0xF87171);
+            c.danger_hover = hex(0xEF4444);
+            c.danger_active = hex(0xDC2626);
+            c.danger_foreground = hex(0x450A0A);
+            c.button_danger = hex(0x7F1D1D);
+            c.button_danger_hover = hex(0xF87171);
+            c.button_danger_active = hex(0xEF4444);
+            c.button_danger_foreground = hex(0xFECACA);
+            c.warning = hex(0xF59E0B);
+            c.warning_foreground = hex(0x1C1917);
         }
     });
     Theme::sync_scrollbar_appearance(cx);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::TestAppContext;
+    use gpui_kit::component::theme::ActiveTheme;
+
+    #[gpui::test]
+    fn test_dark_and_light_studio_palette_match_design_spec(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            apply_theme(ThemePreference::Dark, None, cx);
+            let dark = studio_palette(cx);
+            assert!(dark.is_dark);
+            assert_eq!(dark.surface, hex(0x090B0F));
+            assert_eq!(dark.surface_lowest, hex(0x06080B));
+            assert_eq!(dark.surface_low, hex(0x10131A));
+            assert_eq!(dark.surface_container, hex(0x161A23));
+            assert_eq!(dark.surface_high, hex(0x1F2430));
+            assert_eq!(dark.surface_highest, hex(0x282E3D));
+            assert_eq!(dark.card, hex(0x161A23));
+            assert_eq!(dark.card_hover, hex(0x1F2430));
+            assert_eq!(dark.tag_bg, hex(0x1F2430));
+            assert_eq!(dark.on_surface, hex(0xF4F4F5));
+            assert_eq!(dark.on_surface_variant, hex(0xA1A1AA));
+            assert_eq!(dark.outline, hex(0x71717A));
+            assert_eq!(dark.outline_variant, hex(0x262B36));
+            assert_eq!(dark.primary, hex(0x0F766E));
+            assert_eq!(dark.on_primary, hex(0xFFFFFF));
+            assert_eq!(dark.primary_container, hex(0x064E3B));
+            assert_eq!(dark.on_primary_container, hex(0x6EE7B7));
+            assert_eq!(dark.text_accent, hex(0x34D399));
+            assert_eq!(dark.error, hex(0xF87171));
+            assert_eq!(dark.error_container, hex(0x7F1D1D));
+            assert_eq!(dark.on_error_container, hex(0xFECACA));
+            assert_eq!(cx.theme().secondary, hex(0x090B0F));
+            assert_eq!(cx.theme().background, hex(0x161A23));
+            assert_eq!(cx.theme().border, hex(0x262B36));
+            assert_eq!(cx.theme().button_primary, hex(0x0F766E));
+            assert_eq!(cx.theme().button_primary_hover, hex(0x115E59));
+
+            apply_theme(ThemePreference::Light, None, cx);
+            let light = studio_palette(cx);
+            assert!(!light.is_dark);
+            assert_eq!(light.surface, hex(0xF7F9FB));
+            assert_eq!(light.card, hex(0xFFFFFF));
+            assert_eq!(light.surface_low, hex(0xF2F4F6));
+            assert_eq!(light.primary, hex(0x0F766E));
+            assert_eq!(light.text_accent, hex(0x0F766E));
+        });
+    }
 }

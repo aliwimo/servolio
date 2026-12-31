@@ -61,7 +61,7 @@ pub fn command_row(
                 .px_6()
                 .py_4()
                 .when(!is_term_expanded, |d| {
-                    d.hover(move |s| s.bg(pal.surface_low))
+                    d.hover(move |s| s.bg(pal.card_hover))
                 })
                 .flex()
                 .items_center()
@@ -111,7 +111,7 @@ pub fn command_row(
                                     } else {
                                         let code = ex.exit_code.unwrap_or(0);
                                         let pill_bg = if code == 0 {
-                                            pal.surface_container
+                                            pal.tag_bg
                                         } else {
                                             pal.error_container
                                         };
@@ -166,9 +166,19 @@ pub fn command_row(
                         // Inline Terminal toggle button when command has run
                         .when(has_exec, |el| {
                             let toggle_bg = if is_term_expanded {
-                                pal.surface_container
+                                pal.tag_bg
                             } else {
-                                pal.surface_lowest
+                                pal.card
+                            };
+                            let toggle_hover_bg = if is_term_expanded {
+                                pal.surface_highest
+                            } else {
+                                pal.card_hover
+                            };
+                            let toggle_fg = if is_term_expanded {
+                                pal.on_surface
+                            } else {
+                                pal.on_surface_variant
                             };
                             let chevron = if is_term_expanded {
                                 IconName::ChevronUp
@@ -176,7 +186,7 @@ pub fn command_row(
                                 IconName::ChevronDown
                             };
                             let term_icon_color = if is_term_expanded {
-                                pal.primary
+                                pal.text_accent
                             } else {
                                 pal.on_surface_variant
                             };
@@ -193,7 +203,7 @@ pub fn command_row(
                                     .border_1()
                                     .border_color(pal.outline_variant)
                                     .cursor_pointer()
-                                    .hover(move |s| s.bg(pal.surface_high))
+                                    .hover(move |s| s.bg(toggle_hover_bg).text_color(pal.on_surface))
                                     .flex()
                                     .items_center()
                                     .gap_1p5()
@@ -211,7 +221,7 @@ pub fn command_row(
                                         div()
                                             .text_xs()
                                             .font_weight(gpui::FontWeight::MEDIUM)
-                                            .text_color(pal.on_surface)
+                                            .text_color(toggle_fg)
                                             .child("Terminal"),
                                     )
                                     .child(
@@ -252,7 +262,7 @@ pub fn command_row(
                                     .text_color(pal.on_error_container)
                                     .cursor_pointer()
                                     .hover(move |s| {
-                                        s.bg(pal.error).text_color(gpui::rgb(0xFFFFFF))
+                                        s.bg(pal.error).text_color(pal.on_error)
                                     })
                                     .flex()
                                     .items_center()
@@ -354,6 +364,12 @@ pub fn command_row(
                     )
                 };
 
+                let inline_term_bg = if pal.is_dark {
+                    pal.surface_lowest
+                } else {
+                    pal.surface
+                };
+
                 el.child(
                     div()
                         .mx_6()
@@ -361,7 +377,7 @@ pub fn command_row(
                         .rounded(DesignTokens::RADIUS_MD)
                         .border_1()
                         .border_color(pal.outline_variant)
-                        .bg(pal.surface)
+                        .bg(inline_term_bg)
                         .overflow_hidden()
                         .flex()
                         .flex_col()
@@ -407,7 +423,9 @@ pub fn command_row(
                                                 .py(px(2.0))
                                                 .rounded(DesignTokens::RADIUS_SM)
                                                 .cursor_pointer()
-                                                .hover(move |s| s.bg(pal.surface_container))
+                                                .hover(move |s| {
+                                                    s.bg(pal.card_hover).text_color(pal.on_surface)
+                                                })
                                                 .text_xs()
                                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                                 .text_color(pal.on_surface_variant)
@@ -431,7 +449,9 @@ pub fn command_row(
                                                 .py(px(2.0))
                                                 .rounded(DesignTokens::RADIUS_SM)
                                                 .cursor_pointer()
-                                                .hover(move |s| s.bg(pal.surface_container))
+                                                .hover(move |s| {
+                                                    s.bg(pal.card_hover).text_color(pal.on_surface)
+                                                })
                                                 .text_xs()
                                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                                 .text_color(pal.on_surface_variant)
@@ -459,7 +479,9 @@ pub fn command_row(
                                                 .py(px(2.0))
                                                 .rounded(DesignTokens::RADIUS_SM)
                                                 .cursor_pointer()
-                                                .hover(move |s| s.bg(pal.surface_container))
+                                                .hover(move |s| {
+                                                    s.bg(pal.card_hover).text_color(pal.on_surface)
+                                                })
                                                 .text_xs()
                                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                                 .text_color(pal.on_surface_variant)
@@ -494,7 +516,7 @@ pub fn command_row(
                                         .gap_1p5()
                                         .child(
                                             div()
-                                                .text_color(pal.primary)
+                                                .text_color(pal.text_accent)
                                                 .child("$"),
                                         )
                                         .child(

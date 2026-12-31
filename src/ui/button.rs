@@ -106,7 +106,10 @@ impl AppButton {
     }
 
     pub fn outline(mut self) -> Self {
-        self.inner = self.inner.outline();
+        // Default ButtonVariant already draws a 1px border (`cx.theme().input`) with solid
+        // `cx.theme().button` (`#FFFFFF` in Light, `#161A23` in Dark) and `button_hover`
+        // (`#F2F4F6` in Light, `#1F2430` in Dark), matching the Stitch secondary buttons.
+        self.inner = self.inner.with_variant(ButtonVariant::Default);
         self
     }
 

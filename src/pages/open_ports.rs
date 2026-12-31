@@ -85,7 +85,7 @@ impl Render for OpenPortsPage {
                 .rounded(DesignTokens::RADIUS_SM)
                 .cursor_pointer()
                 .when(is_all_active, |d| {
-                    d.bg(pal.surface_lowest).shadow_xs().text_color(pal.on_surface)
+                    d.bg(pal.card).shadow_xs().text_color(pal.on_surface)
                 })
                 .when(!is_all_active, |d| {
                     d.text_color(pal.on_surface_variant)
@@ -113,7 +113,7 @@ impl Render for OpenPortsPage {
                     .rounded(DesignTokens::RADIUS_SM)
                     .cursor_pointer()
                     .when(is_sel, |d| {
-                        d.bg(pal.surface_lowest).shadow_xs().text_color(pal.on_surface)
+                        d.bg(pal.card).shadow_xs().text_color(pal.on_surface)
                     })
                     .when(!is_sel, |d| {
                         d.text_color(pal.on_surface_variant)
@@ -219,7 +219,7 @@ impl Render for OpenPortsPage {
                                     80 | 443 | 3000..=3010 | 4000 | 4200 | 5000 | 5173 | 8000 | 8080 | 8888
                                 );
                                 let port_color = if is_web_port {
-                                    pal.primary
+                                    pal.text_accent
                                 } else {
                                     pal.on_surface
                                 };
@@ -256,7 +256,7 @@ impl Render for OpenPortsPage {
                                     .when(idx > 0, |d| {
                                         d.border_t_1().border_color(pal.outline_variant)
                                     })
-                                    .hover(move |s| s.bg(pal.surface_low))
+                                    .hover(move |s| s.bg(pal.card_hover))
                                     .flex()
                                     .items_center()
                                     .justify_between()

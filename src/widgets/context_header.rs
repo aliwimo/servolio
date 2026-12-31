@@ -145,7 +145,7 @@ impl Render for ContextHeader {
                                     .px_2()
                                     .py(px(2.0))
                                     .rounded(DesignTokens::RADIUS_SM)
-                                    .bg(pal.surface_container)
+                                    .bg(pal.tag_bg)
                                     .child(
                                         mono_text(target_pill_text.clone(), cx)
                                             .text_xs()
@@ -166,7 +166,7 @@ impl Render for ContextHeader {
                                     .px_2()
                                     .py(px(2.0))
                                     .rounded(DesignTokens::RADIUS_SM)
-                                    .bg(pal.surface_container)
+                                    .bg(pal.tag_bg)
                                     .child(
                                         mono_text(target_pill_text.clone(), cx)
                                             .text_xs()
@@ -190,7 +190,7 @@ impl Render for ContextHeader {
                                     .cursor_pointer()
                                     .text_color(pal.on_surface_variant)
                                     .hover(move |s| {
-                                        s.bg(pal.surface_container).text_color(pal.on_surface)
+                                        s.bg(pal.card_hover).text_color(pal.on_surface)
                                     })
                                     .on_click(move |_, _, cx| {
                                         store_back.update(cx, |s, cx| {
@@ -230,7 +230,7 @@ impl Render for ContextHeader {
                                     .px_2()
                                     .py(px(2.0))
                                     .rounded(DesignTokens::RADIUS_SM)
-                                    .bg(pal.surface_container)
+                                    .bg(pal.tag_bg)
                                     .child(
                                         mono_text(target_pill_text.clone(), cx)
                                             .text_xs()
@@ -549,7 +549,7 @@ impl Render for ContextHeader {
                                     .bg(if running_count > 0 {
                                         pal.success_container
                                     } else {
-                                        pal.surface_container
+                                        pal.tag_bg
                                     })
                                     .text_xs()
                                     .font_weight(gpui::FontWeight::SEMIBOLD)

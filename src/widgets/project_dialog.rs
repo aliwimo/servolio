@@ -271,7 +271,7 @@ pub fn open_project_dialog(
                                     .bg(if is_sel {
                                         cx.theme().primary
                                     } else {
-                                        cx.theme().secondary
+                                        cx.theme().muted
                                     })
                                     .text_color(if is_sel {
                                         cx.theme().primary_foreground

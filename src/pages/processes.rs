@@ -128,7 +128,7 @@ impl Render for ProcessesPage {
                                             .rounded(DesignTokens::RADIUS_SM)
                                             .cursor_pointer()
                                             .when(is_sel, |d| {
-                                                d.bg(pal.surface_lowest)
+                                                d.bg(pal.card)
                                                     .shadow_xs()
                                                     .text_color(pal.on_surface)
                                             })
@@ -175,14 +175,14 @@ impl Render for ProcessesPage {
                                     div()
                                         .size(px(48.0))
                                         .rounded(DesignTokens::RADIUS_LG)
-                                        .bg(pal.surface_container)
+                                        .bg(pal.tag_bg)
                                         .flex()
                                         .items_center()
                                         .justify_center()
                                         .child(
                                             Icon::new(IconName::SquareTerminal)
                                                 .large()
-                                                .text_color(pal.primary),
+                                                .text_color(pal.text_accent),
                                         ),
                                 )
                                 .child(
@@ -297,7 +297,7 @@ impl Render for ProcessesPage {
                                         .when(idx > 0, |d| {
                                             d.border_t_1().border_color(pal.outline_variant)
                                         })
-                                        .hover(move |s| s.bg(pal.surface_low))
+                                        .hover(move |s| s.bg(pal.card_hover))
                                         .flex()
                                         .items_center()
                                         .justify_between()

@@ -133,7 +133,7 @@ pub fn project_card(
                         .flex_shrink_0()
                         .text_xs()
                         .font_weight(gpui::FontWeight::MEDIUM)
-                        .text_color(pal.primary)
+                        .text_color(pal.text_accent)
                         .child("Open →"),
                 ),
         )

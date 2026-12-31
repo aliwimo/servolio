@@ -80,7 +80,7 @@ impl Render for OverviewPage {
                             .px_4()
                             .py_3()
                             .rounded(DesignTokens::RADIUS_LG)
-                            .bg(pal.surface_lowest)
+                            .bg(pal.card)
                             .border_1()
                             .border_color(pal.outline_variant)
                             .shadow_xs()
@@ -105,7 +105,7 @@ impl Render for OverviewPage {
                                     .child(
                                         Icon::new(IconName::Zap)
                                             .small()
-                                            .text_color(pal.primary),
+                                            .text_color(pal.text_accent),
                                     )
                                     .child(
                                         div()
@@ -121,7 +121,7 @@ impl Render for OverviewPage {
                                     .px_2()
                                     .py(px(2.0))
                                     .rounded(DesignTokens::RADIUS_SM)
-                                    .bg(pal.surface_container)
+                                    .bg(pal.tag_bg)
                                     .child(
                                         mono_text("⌘K", cx)
                                             .text_xs()
@@ -140,7 +140,7 @@ impl Render for OverviewPage {
                                 .cursor_pointer()
                                 .text_size(px(13.0))
                                 .font_weight(gpui::FontWeight::MEDIUM)
-                                .text_color(pal.primary)
+                                .text_color(pal.text_accent)
                                 .hover(|s| s.opacity(0.8))
                                 .on_click(move |_, _, cx| {
                                     st.update(cx, |s, cx| {
@@ -199,7 +199,7 @@ impl Render for OverviewPage {
                                                         d.border_t_1()
                                                             .border_color(pal.outline_variant)
                                                     })
-                                                    .hover(move |s| s.bg(pal.surface_low))
+                                                    .hover(move |s| s.bg(pal.card_hover))
                                                     .flex()
                                                     .items_center()
                                                     .justify_between()
@@ -216,14 +216,14 @@ impl Render for OverviewPage {
                                                                     .flex_shrink_0()
                                                                     .size(px(32.0))
                                                                     .rounded(DesignTokens::RADIUS_MD)
-                                                                    .bg(pal.surface_container)
+                                                                    .bg(pal.tag_bg)
                                                                     .flex()
                                                                     .items_center()
                                                                     .justify_center()
                                                                     .child(
                                                                         Icon::new(row_icon)
                                                                             .small()
-                                                                            .text_color(pal.primary),
+                                                                            .text_color(pal.text_accent),
                                                                     ),
                                                             )
                                                             .child(
@@ -397,7 +397,7 @@ impl Render for OverviewPage {
                                                 el.border_t_1().border_color(pal.outline_variant)
                                             })
                                             .cursor_pointer()
-                                            .hover(move |s| s.bg(pal.surface_low))
+                                            .hover(move |s| s.bg(pal.card_hover))
                                             .on_click(move |_, _, cx| {
                                                 store_row.update(cx, |s, cx| {
                                                     s.select_machine(mid_row.clone(), cx);
@@ -420,7 +420,7 @@ impl Render for OverviewPage {
                                                             .flex_shrink_0()
                                                             .size(px(40.0))
                                                             .rounded(DesignTokens::RADIUS_MD)
-                                                            .bg(pal.surface_container)
+                                                            .bg(pal.tag_bg)
                                                             .flex()
                                                             .items_center()
                                                             .justify_center()

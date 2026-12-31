@@ -13,6 +13,7 @@ use std::ops::{Deref, DerefMut};
 #[derive(IntoElement)]
 pub struct AppInput {
     inner: Input,
+    has_appearance: bool,
 }
 
 impl From<AppInput> for AnyElement {
@@ -52,6 +53,7 @@ impl AppInput {
                 .h_auto()
                 .px(px(12.0))
                 .py(px(6.0)),
+            has_appearance: true,
         }
     }
 
@@ -80,6 +82,7 @@ impl AppInput {
     /// Borderless, unpadded inline input (for terminal prompt or command palette).
     pub fn ghost(mut self) -> Self {
         self.inner = self.inner.appearance(false).p_0();
+        self.has_appearance = false;
         self
     }
 
@@ -90,6 +93,7 @@ impl AppInput {
 
     pub fn appearance(mut self, appearance: bool) -> Self {
         self.inner = self.inner.appearance(appearance);
+        self.has_appearance = appearance;
         self
     }
 
@@ -178,7 +182,11 @@ impl Styled for AppInput {
 }
 
 impl RenderOnce for AppInput {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(mut self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        if self.has_appearance && self.inner.style().background.is_none() {
+            let pal = crate::shared::theme::studio_palette(cx);
+            self.inner = self.inner.bg(pal.card);
+        }
         self.inner
     }
 }

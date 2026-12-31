@@ -78,7 +78,7 @@ impl MachineOverviewPage {
         let clamped = pct.min(100);
         let ratio = clamped as f32 / 100.0;
         let pct_color = if pct_highlight {
-            pal.primary
+            pal.text_accent
         } else {
             pal.on_surface
         };
@@ -117,7 +117,7 @@ impl MachineOverviewPage {
                     .w_full()
                     .h(px(8.0))
                     .rounded_full()
-                    .bg(pal.surface_container)
+                    .bg(pal.tag_bg)
                     .overflow_hidden()
                     .child(
                         div()
@@ -360,7 +360,7 @@ impl Render for MachineOverviewPage {
                                             .cursor_pointer()
                                             .text_size(px(13.0))
                                             .font_weight(gpui::FontWeight::MEDIUM)
-                                            .text_color(pal.primary)
+                                            .text_color(pal.text_accent)
                                             .hover(|s| s.opacity(0.8))
                                             .on_click(move |_, _, cx| {
                                                 store_ports.update(cx, |s, cx| {
@@ -433,7 +433,7 @@ impl Render for MachineOverviewPage {
                                                         .child(
                                                             Icon::new(IconName::ArrowUpDown)
                                                                 .small()
-                                                                .text_color(pal.primary),
+                                                                .text_color(pal.text_accent),
                                                         ),
                                                 )
                                                 .child(

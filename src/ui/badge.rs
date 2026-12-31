@@ -15,7 +15,7 @@ pub fn machine_status_badge(status: &MachineStatus, cx: &App) -> impl IntoElemen
             "Offline",
             pal.outline,
             pal.on_surface_variant,
-            pal.surface_container,
+            pal.tag_bg,
         ),
         MachineStatus::Connecting => (
             "Connecting",
@@ -50,11 +50,11 @@ pub fn execution_status_badge(status: ExecutionStatus, cx: &App) -> impl IntoEle
     let pal = studio_palette(cx);
     let (dot, fg, bg) = match status {
         ExecutionStatus::Running => (pal.success, pal.on_success_container, pal.success_container),
-        ExecutionStatus::Success => (pal.success, pal.on_surface_variant, pal.surface_container),
+        ExecutionStatus::Success => (pal.success, pal.on_surface_variant, pal.tag_bg),
         ExecutionStatus::Failed | ExecutionStatus::Error => {
             (pal.error, pal.on_error_container, pal.error_container)
         }
-        ExecutionStatus::Stopped => (pal.outline, pal.on_surface_variant, pal.surface_container),
+        ExecutionStatus::Stopped => (pal.outline, pal.on_surface_variant, pal.tag_bg),
         ExecutionStatus::Timeout => {
             (pal.warning, pal.on_warning_container, pal.warning_container)
         }
@@ -81,7 +81,7 @@ pub fn stack_badge(project_type: ProjectType, cx: &App) -> impl IntoElement {
         .px_2()
         .py(px(2.0))
         .rounded(DesignTokens::RADIUS_SM)
-        .bg(pal.surface_container)
+        .bg(pal.tag_bg)
         .text_xs()
         .font_weight(gpui::FontWeight::SEMIBOLD)
         .text_color(pal.on_surface_variant)
@@ -94,7 +94,7 @@ pub fn scope_badge(scope: CommandScope, cx: &App) -> impl IntoElement {
         .px_2()
         .py(px(2.0))
         .rounded(DesignTokens::RADIUS_SM)
-        .bg(pal.surface_container)
+        .bg(pal.tag_bg)
         .text_xs()
         .font_weight(gpui::FontWeight::SEMIBOLD)
         .text_color(pal.on_surface_variant)

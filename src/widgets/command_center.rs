@@ -1,5 +1,5 @@
 use crate::app::{AppRoute, AppStore};
-use crate::shared::theme::DesignTokens;
+use crate::shared::theme::{DesignTokens, studio_palette};
 use crate::ui::{AppInput, mono_text, subtle_pill};
 use gpui::{
     App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
@@ -228,6 +228,7 @@ impl Focusable for CommandCenterModal {
 
 impl Render for CommandCenterModal {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let pal = studio_palette(cx);
         let items = self.build_items(cx);
         if self.selected_index >= items.len() && !items.is_empty() {
             self.selected_index = items.len() - 1;
@@ -386,13 +387,13 @@ impl Render for CommandCenterModal {
                             .px_3()
                             .py_2()
                             .border_t_1()
-                            .border_color(cx.theme().border)
-                            .bg(cx.theme().secondary)
+                            .border_color(pal.outline_variant)
+                            .bg(pal.surface_low)
                             .flex()
                             .items_center()
                             .justify_between()
                             .text_xs()
-                            .text_color(cx.theme().muted_foreground)
+                            .text_color(pal.on_surface_variant)
                             .child("↑↓ navigate · Enter select")
                             .child(Kbd::new(gpui::Keystroke::parse("escape").unwrap())),
                     ),

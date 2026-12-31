@@ -178,14 +178,14 @@ impl SettingsPage {
             .rounded(DesignTokens::RADIUS_MD)
             .cursor_pointer()
             .when(is_active, |d| {
-                d.bg(pal.surface_lowest)
+                d.bg(pal.card)
                     .shadow_xs()
                     .font_weight(gpui::FontWeight::MEDIUM)
                     .text_color(pal.on_surface)
             })
             .when(!is_active, |d| {
                 d.text_color(pal.on_surface_variant)
-                    .hover(move |s| s.bg(pal.surface_low).text_color(pal.on_surface))
+                    .hover(move |s| s.bg(pal.card_hover).text_color(pal.on_surface))
             })
             .text_size(px(13.0))
             .on_click(cx.listener(move |this, _, window, cx| {

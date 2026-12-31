@@ -99,11 +99,11 @@ impl Render for AppSidebar {
                 .rounded(DesignTokens::RADIUS_MD)
                 .cursor_pointer()
                 .when(is_machine_active, |d| {
-                    d.bg(pal.surface_lowest).shadow_xs().text_color(pal.on_surface)
+                    d.bg(pal.card).shadow_xs().text_color(pal.on_surface)
                 })
                 .when(!is_machine_active, |d| {
                     d.text_color(pal.on_surface_variant)
-                        .hover(move |s| s.bg(pal.surface_container).text_color(pal.on_surface))
+                        .hover(move |s| s.bg(pal.card_hover).text_color(pal.on_surface))
                 })
                 .flex()
                 .items_center()
@@ -223,7 +223,7 @@ impl Render for AppSidebar {
                         .gap_2()
                         .child(
                             Icon::new(machine_icon).small().text_color(if is_machine_active {
-                                pal.primary
+                                pal.text_accent
                             } else {
                                 pal.on_surface_variant
                             }),
@@ -266,11 +266,11 @@ impl Render for AppSidebar {
                         .rounded(DesignTokens::RADIUS_MD)
                         .cursor_pointer()
                         .when(is_app_active, |d| {
-                            d.bg(pal.surface_lowest).shadow_xs().text_color(pal.on_surface)
+                            d.bg(pal.card).shadow_xs().text_color(pal.on_surface)
                         })
                         .when(!is_app_active, |d| {
                             d.text_color(pal.on_surface_variant).hover(move |s| {
-                                s.bg(pal.surface_container).text_color(pal.on_surface)
+                                s.bg(pal.card_hover).text_color(pal.on_surface)
                             })
                         })
                         .flex()
@@ -362,11 +362,11 @@ impl Render for AppSidebar {
                     .rounded(DesignTokens::RADIUS_MD)
                     .cursor_pointer()
                     .when(is_commands_active, |d| {
-                        d.bg(pal.surface_lowest).shadow_xs().text_color(pal.on_surface)
+                        d.bg(pal.card).shadow_xs().text_color(pal.on_surface)
                     })
                     .when(!is_commands_active, |d| {
                         d.text_color(pal.on_surface_variant)
-                            .hover(move |s| s.bg(pal.surface_container).text_color(pal.on_surface))
+                            .hover(move |s| s.bg(pal.card_hover).text_color(pal.on_surface))
                     })
                     .flex()
                     .items_center()
@@ -408,7 +408,7 @@ impl Render for AppSidebar {
                                 Icon::new(IconName::Code)
                                     .xsmall()
                                     .text_color(if is_commands_active {
-                                        pal.primary
+                                        pal.text_accent
                                     } else {
                                         pal.on_surface_variant
                                     }),
@@ -440,11 +440,11 @@ impl Render for AppSidebar {
                     .rounded(DesignTokens::RADIUS_MD)
                     .cursor_pointer()
                     .when(is_ports_active, |d| {
-                        d.bg(pal.surface_lowest).shadow_xs().text_color(pal.on_surface)
+                        d.bg(pal.card).shadow_xs().text_color(pal.on_surface)
                     })
                     .when(!is_ports_active, |d| {
                         d.text_color(pal.on_surface_variant)
-                            .hover(move |s| s.bg(pal.surface_container).text_color(pal.on_surface))
+                            .hover(move |s| s.bg(pal.card_hover).text_color(pal.on_surface))
                     })
                     .flex()
                     .items_center()
@@ -466,7 +466,7 @@ impl Render for AppSidebar {
                                 Icon::new(IconName::Network)
                                     .xsmall()
                                     .text_color(if is_ports_active {
-                                        pal.primary
+                                        pal.text_accent
                                     } else {
                                         pal.on_surface_variant
                                     }),
@@ -565,7 +565,7 @@ impl Render for AppSidebar {
                                                     .child(
                                                         Icon::new(IconName::SquareTerminal)
                                                             .small()
-                                                            .text_color(gpui::rgb(0xFFFFFF)),
+                                                            .text_color(pal.on_primary),
                                                     ),
                                             )
                                             .child(
@@ -582,7 +582,7 @@ impl Render for AppSidebar {
                                             .px_1p5()
                                             .py(px(2.0))
                                             .rounded(DesignTokens::RADIUS_SM)
-                                            .bg(pal.surface_lowest)
+                                            .bg(pal.card)
                                             .border_1()
                                             .border_color(pal.outline_variant)
                                             .cursor_pointer()
@@ -608,7 +608,7 @@ impl Render for AppSidebar {
                                         .px_2p5()
                                         .py_1p5()
                                         .rounded(DesignTokens::RADIUS_MD)
-                                        .bg(pal.surface_lowest)
+                                        .bg(pal.card)
                                         .border_1()
                                         .border_color(pal.outline_variant)
                                         .cursor_pointer()
@@ -673,14 +673,14 @@ impl Render for AppSidebar {
                                             .rounded(DesignTokens::RADIUS_MD)
                                             .cursor_pointer()
                                             .when(is_overview, |d| {
-                                                d.bg(pal.surface_lowest)
+                                                d.bg(pal.card)
                                                     .shadow_xs()
                                                     .text_color(pal.on_surface)
                                             })
                                             .when(!is_overview, |d| {
                                                 d.text_color(pal.on_surface_variant).hover(
                                                     move |s| {
-                                                        s.bg(pal.surface_container)
+                                                        s.bg(pal.card_hover)
                                                             .text_color(pal.on_surface)
                                                     },
                                                 )
@@ -697,7 +697,7 @@ impl Render for AppSidebar {
                                                 Icon::new(IconName::LayoutDashboard)
                                                     .small()
                                                     .text_color(if is_overview {
-                                                        pal.primary
+                                                        pal.text_accent
                                                     } else {
                                                         pal.on_surface_variant
                                                     }),
@@ -718,14 +718,14 @@ impl Render for AppSidebar {
                                             .rounded(DesignTokens::RADIUS_MD)
                                             .cursor_pointer()
                                             .when(is_processes, |d| {
-                                                d.bg(pal.surface_lowest)
+                                                d.bg(pal.card)
                                                     .shadow_xs()
                                                     .text_color(pal.on_surface)
                                             })
                                             .when(!is_processes, |d| {
                                                 d.text_color(pal.on_surface_variant).hover(
                                                     move |s| {
-                                                        s.bg(pal.surface_container)
+                                                        s.bg(pal.card_hover)
                                                             .text_color(pal.on_surface)
                                                     },
                                                 )
@@ -748,7 +748,7 @@ impl Render for AppSidebar {
                                                         Icon::new(IconName::Activity)
                                                             .small()
                                                             .text_color(if is_processes {
-                                                                pal.primary
+                                                                pal.text_accent
                                                             } else {
                                                                 pal.on_surface_variant
                                                             }),
@@ -791,7 +791,7 @@ impl Render for AppSidebar {
                                                     .cursor_pointer()
                                                     .text_color(pal.on_surface_variant)
                                                     .hover(move |s| {
-                                                        s.bg(pal.surface_container)
+                                                        s.bg(pal.card_hover)
                                                             .text_color(pal.on_surface)
                                                     })
                                                     .on_click(move |_, window, cx| {
@@ -825,11 +825,11 @@ impl Render for AppSidebar {
                             .rounded(DesignTokens::RADIUS_MD)
                             .cursor_pointer()
                             .when(is_settings, |d| {
-                                d.bg(pal.surface_lowest).shadow_xs().text_color(pal.on_surface)
+                                d.bg(pal.card).shadow_xs().text_color(pal.on_surface)
                             })
                             .when(!is_settings, |d| {
                                 d.text_color(pal.on_surface_variant)
-                                    .hover(move |s| s.bg(pal.surface_container).text_color(pal.on_surface))
+                                    .hover(move |s| s.bg(pal.card_hover).text_color(pal.on_surface))
                             })
                             .flex()
                             .items_center()
@@ -848,7 +848,7 @@ impl Render for AppSidebar {
                                     .child(
                                         Icon::new(IconName::Settings).small().text_color(
                                             if is_settings {
-                                                pal.primary
+                                                pal.text_accent
                                             } else {
                                                 pal.on_surface_variant
                                             },
