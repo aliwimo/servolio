@@ -177,7 +177,10 @@ impl Render for ServolioShell {
         }
         self.was_command_center_open = command_center_open;
 
-        let show_quick_terminal = !matches!(route, AppRoute::Settings);
+        let show_quick_terminal = !matches!(
+            route,
+            AppRoute::Settings | AppRoute::Overview | AppRoute::Processes
+        );
 
         div()
             .id("servolio-shell")
