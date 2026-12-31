@@ -3,12 +3,13 @@ use crate::app::{AppRoute, AppStore};
 use crate::entities::{ShortcutAction, ThemePreference};
 use crate::pages::{
     commands::CommandsPage, machine_overview::MachineOverviewPage, overview::OverviewPage,
-    project_detail::ProjectDetailPage, projects::ProjectsPage, settings::SettingsPage,
+    processes::ProcessesPage, project_detail::ProjectDetailPage, projects::ProjectsPage,
+    settings::SettingsPage,
 };
 use crate::shared::theme::apply_theme;
 use crate::widgets::{
-    command_center::CommandCenterModal, machine_dialog::open_machine_dialog,
-    quick_terminal::QuickTerminal, sub_tabs::SubTabs, top_bar::TopBar,
+    command_center::CommandCenterModal, context_header::ContextHeader,
+    machine_dialog::open_machine_dialog, quick_terminal::QuickTerminal, sidebar::AppSidebar,
 };
 use gpui::{
     App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
@@ -19,8 +20,8 @@ use gpui_kit::component::theme::ActiveTheme;
 
 pub struct ServolioShell {
     pub(crate) store: Entity<AppStore>,
-    top_bar: Entity<TopBar>,
-    sub_tabs: Entity<SubTabs>,
+    sidebar: Entity<AppSidebar>,
+    context_header: Entity<ContextHeader>,
     quick_terminal: Entity<QuickTerminal>,
     command_center: Entity<CommandCenterModal>,
 
@@ -29,6 +30,7 @@ pub struct ServolioShell {
     projects_page: Entity<ProjectsPage>,
     project_detail_page: Entity<ProjectDetailPage>,
     commands_page: Entity<CommandsPage>,
+    processes_page: Entity<ProcessesPage>,
     pub(crate) settings_page: Entity<SettingsPage>,
 
     was_command_center_open: bool,
@@ -48,8 +50,8 @@ impl ServolioShell {
         let initial_theme = store.read(cx).settings.theme;
         apply_theme(initial_theme, Some(window), cx);
 
-        let top_bar = cx.new(|_| TopBar::new(store.clone()));
-        let sub_tabs = cx.new(|_| SubTabs::new(store.clone()));
+        let sidebar = cx.new(|_| AppSidebar::new(store.clone()));
+        let context_header = cx.new(|_| ContextHeader::new(store.clone()));
         let quick_terminal = cx.new(|cx| QuickTerminal::new(store.clone(), window, cx));
         let command_center = cx.new(|cx| CommandCenterModal::new(store.clone(), window, cx));
 
@@ -58,6 +60,7 @@ impl ServolioShell {
         let projects_page = cx.new(|cx| ProjectsPage::new(store.clone(), window, cx));
         let project_detail_page = cx.new(|cx| ProjectDetailPage::new(store.clone(), window, cx));
         let commands_page = cx.new(|cx| CommandsPage::new(store.clone(), window, cx));
+        let processes_page = cx.new(|_| ProcessesPage::new(store.clone()));
         let settings_page = cx.new(|cx| SettingsPage::new(store.clone(), window, cx));
 
         let _obs_store = cx.observe(&store, |_, _, cx| {
@@ -72,10 +75,13 @@ impl ServolioShell {
             }
         });
 
+        let focus_handle = cx.focus_handle();
+        focus_handle.focus(window, cx);
+
         Self {
             store,
-            top_bar,
-            sub_tabs,
+            sidebar,
+            context_header,
             quick_terminal,
             command_center,
             overview_page,
@@ -83,9 +89,10 @@ impl ServolioShell {
             projects_page,
             project_detail_page,
             commands_page,
+            processes_page,
             settings_page,
             was_command_center_open: false,
-            focus_handle: cx.focus_handle(),
+            focus_handle,
             _obs_store,
             _obs_appearance,
         }
@@ -178,7 +185,7 @@ impl Render for ServolioShell {
         div()
             .id("servolio-shell")
             .track_focus(&self.focus_handle)
-            .on_key_down(cx.listener(Self::on_key_down))
+            .capture_key_down(cx.listener(Self::on_key_down))
             .size_full()
             .relative()
             .bg(cx.theme().secondary)
@@ -187,32 +194,62 @@ impl Render for ServolioShell {
             .flex()
             .flex_col()
             .child(gpui_kit::component::TitleBar::new())
-            .child(self.top_bar.clone())
-            .when(is_machine_route, |el| el.child(self.sub_tabs.clone()))
             .child(
                 div()
                     .flex_1()
                     .min_h_0()
                     .w_full()
                     .flex()
-                    .flex_col()
+                    .flex_row()
                     .overflow_hidden()
-                    .child(match route {
-                        AppRoute::Overview => self.overview_page.clone().into_any_element(),
-                        AppRoute::MachineOverview => {
-                            self.machine_overview_page.clone().into_any_element()
-                        }
-                        AppRoute::Projects => self.projects_page.clone().into_any_element(),
-                        AppRoute::ProjectDetail(_) => {
-                            self.project_detail_page.clone().into_any_element()
-                        }
-                        AppRoute::Commands => self.commands_page.clone().into_any_element(),
-                        AppRoute::Settings => self.settings_page.clone().into_any_element(),
-                    }),
+                    .child(self.sidebar.clone())
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .min_h_0()
+                            .h_full()
+                            .flex()
+                            .flex_col()
+                            .overflow_hidden()
+                            .child(self.context_header.clone())
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_h_0()
+                                    .w_full()
+                                    .flex()
+                                    .flex_col()
+                                    .overflow_hidden()
+                                    .child(match route {
+                                        AppRoute::Overview => {
+                                            self.overview_page.clone().into_any_element()
+                                        }
+                                        AppRoute::MachineOverview => {
+                                            self.machine_overview_page.clone().into_any_element()
+                                        }
+                                        AppRoute::Projects => {
+                                            self.projects_page.clone().into_any_element()
+                                        }
+                                        AppRoute::ProjectDetail(_) => {
+                                            self.project_detail_page.clone().into_any_element()
+                                        }
+                                        AppRoute::Commands => {
+                                            self.commands_page.clone().into_any_element()
+                                        }
+                                        AppRoute::Processes => {
+                                            self.processes_page.clone().into_any_element()
+                                        }
+                                        AppRoute::Settings => {
+                                            self.settings_page.clone().into_any_element()
+                                        }
+                                    }),
+                            )
+                            .when(is_machine_route, |el| {
+                                el.child(self.quick_terminal.clone())
+                            }),
+                    ),
             )
-            .when(is_machine_route, |el| {
-                el.child(self.quick_terminal.clone())
-            })
             .when(command_center_open, |el| {
                 el.child(self.command_center.clone())
             })

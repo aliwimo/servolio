@@ -2,7 +2,8 @@ use crate::app::AppStore;
 use crate::entities::{Application, Machine};
 use crate::features::yaml_sync::{parse_yaml_commands, resolve_yaml_path};
 use crate::shared::ssh::write_machine_file;
-use crate::ui::mono_text;
+use crate::shared::theme::DesignTokens;
+use crate::ui::{mono_text, subtle_pill};
 use crate::ui::AppButton;
 use gpui::{App, AppContext, Entity, ParentElement, Styled, Window, div, px};
 use gpui_kit::component::{Sizable, WindowExt};
@@ -39,14 +40,19 @@ pub fn open_yaml_editor_dialog(
         let target_path = yaml_path.clone();
 
         sheet
-            .title("YAML Config")
-            .size(px(560.0))
+            .title(format!("YAML Config — {}", app.name))
+            .size(DesignTokens::DIALOG_WIDTH_MD)
             .child(
                 div()
                     .size_full()
                     .flex()
                     .flex_col()
                     .gap_3()
+                    .child(
+                        div().flex().items_center().gap_2()
+                            .child(subtle_pill(format!("Machine: {}", machine.name), cx))
+                            .child(subtle_pill(format!("App: {}", app.name), cx)),
+                    )
                     .child(
                         mono_text(yaml_path_display.clone(), cx)
                             .text_xs()

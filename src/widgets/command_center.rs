@@ -227,7 +227,7 @@ impl Render for CommandCenterModal {
             .flex()
             .justify_center()
             .items_start()
-            .pt(px(72.0))
+            .pt(DesignTokens::HEADER_HEIGHT + DesignTokens::GAP_LG + DesignTokens::GAP_SM)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.store.update(cx, |s, cx| {
                     s.command_center_open = false;
@@ -237,7 +237,7 @@ impl Render for CommandCenterModal {
             .child(
                 div()
                     .id("command-center-panel")
-                    .w(px(560.0))
+                    .w(DesignTokens::DIALOG_WIDTH_MD)
                     .max_h(px(440.0))
                     .bg(cx.theme().background)
                     .border_1()
@@ -322,7 +322,7 @@ impl Render for CommandCenterModal {
                                             .child(
                                                 div()
                                                     .flex_shrink_0()
-                                                    .size(px(26.0))
+                                                    .size(DesignTokens::CONTROL_HEIGHT_SM)
                                                     .rounded(DesignTokens::RADIUS_SM)
                                                     .bg(cx.theme().muted)
                                                     .flex()

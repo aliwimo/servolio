@@ -9,7 +9,7 @@ use crate::widgets::project_dialog::open_project_dialog;
 use crate::widgets::yaml_editor_dialog::open_yaml_editor_dialog;
 use gpui::{
     AppContext, Context, Entity, Hsla, InteractiveElement, IntoElement, ParentElement, Render,
-    Styled, Window, div, prelude::FluentBuilder as _, px, rgb,
+    Styled, Window, div, prelude::FluentBuilder as _, rgb,
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::ButtonVariants;
@@ -103,14 +103,14 @@ impl Render for ProjectDetailPage {
                             .flex()
                             .items_center()
                             .justify_between()
-                            .gap_4()
+                            .gap(DesignTokens::GAP_LG)
                             .child(
                                 div()
                                     .flex_1()
                                     .min_w_0()
                                     .flex()
                                     .items_center()
-                                    .gap_3()
+                                    .gap(DesignTokens::GAP_MD)
                                     .child(
                                         AppButton::new("proj-back")
                                             .ghost()
@@ -126,7 +126,7 @@ impl Render for ProjectDetailPage {
                                     .child(
                                         div()
                                             .flex_shrink_0()
-                                            .size(px(36.0))
+                                            .size(DesignTokens::AVATAR_SIZE)
                                             .rounded(DesignTokens::RADIUS_MD)
                                             .bg(accent.opacity(0.14))
                                             .flex()
@@ -145,7 +145,7 @@ impl Render for ProjectDetailPage {
                                                 div()
                                                     .flex()
                                                     .items_center()
-                                                    .gap_2()
+                                                    .gap(DesignTokens::GAP_SM)
                                                     .child(
                                                         div()
                                                             .text_base()
@@ -217,13 +217,14 @@ impl Render for ProjectDetailPage {
                                                 .separator()
                                                 .item(
                                                     PopupMenuItem::new("Remove project")
-                                                        .icon(IconName::Delete)
+                                                        .icon(IconName::Trash)
                                                         .on_click(move |_, window, cx| {
-                                                            s_del.update(cx, |s, cx| {
-                                                                s.delete_application(
-                                                                    &aid_del, window, cx,
-                                                                );
-                                                            });
+                                                            AppStore::request_delete_application(
+                                                                s_del.clone(),
+                                                                aid_del.clone(),
+                                                                window,
+                                                                cx,
+                                                            );
                                                         }),
                                                 )
                                             }),
@@ -243,10 +244,10 @@ impl Render for ProjectDetailPage {
                                     div()
                                         .flex()
                                         .items_center()
-                                        .gap_2()
+                                        .gap(DesignTokens::GAP_SM)
                                         .child(
                                             div()
-                                                .w(px(210.0))
+                                                .w(DesignTokens::SIDEBAR_WIDTH)
                                                 .child(AppInput::new(&self.search_input)),
                                         )
                                         .child(

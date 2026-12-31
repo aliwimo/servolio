@@ -90,7 +90,7 @@ pub fn execution_status_badge(status: ExecutionStatus, cx: &App) -> impl IntoEle
 
     div()
         .px_2()
-        .py(px(2.0))
+        .py(DesignTokens::PILL_PADDING_Y)
         .rounded(DesignTokens::RADIUS_PILL)
         .bg(bg)
         .border_1()
@@ -108,7 +108,7 @@ pub fn execution_status_badge(status: ExecutionStatus, cx: &App) -> impl IntoEle
 pub fn stack_badge(project_type: ProjectType, cx: &App) -> impl IntoElement {
     div()
         .px_2()
-        .py(px(2.0))
+        .py(DesignTokens::PILL_PADDING_Y)
         .rounded(DesignTokens::RADIUS_SM)
         .bg(cx.theme().muted)
         .border_1()
@@ -122,7 +122,7 @@ pub fn stack_badge(project_type: ProjectType, cx: &App) -> impl IntoElement {
 pub fn scope_badge(scope: CommandScope, cx: &App) -> impl IntoElement {
     div()
         .px_2()
-        .py(px(2.0))
+        .py(DesignTokens::PILL_PADDING_Y)
         .rounded(DesignTokens::RADIUS_PILL)
         .bg(cx.theme().muted)
         .text_xs()

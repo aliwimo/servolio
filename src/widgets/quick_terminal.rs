@@ -272,11 +272,11 @@ impl Render for QuickTerminal {
                         div()
                             .flex_shrink_0()
                             .px_2()
-                            .py(px(3.0))
+                            .py(DesignTokens::PILL_PADDING_Y)
                             .bg(cx.theme().muted)
                             .border_1()
                             .border_color(cx.theme().border)
-                            .max_w(px(220.0))
+                            .max_w(DesignTokens::SIDEBAR_WIDTH)
                             .truncate()
                             .child(
                                 mono_text(target_label, cx)

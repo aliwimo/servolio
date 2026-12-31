@@ -2,7 +2,7 @@ use crate::app::AppStore;
 use crate::entities::{ShortcutAction, ThemePreference};
 use crate::shared::assets::APP_ICON_PATH;
 use crate::shared::theme::DesignTokens;
-use crate::ui::{AppButton, AppInput, AppToggle, mono_text, surface_card};
+use crate::ui::{AppButton, AppInput, AppToggle, mono_text, open_confirm_dialog, surface_card};
 use gpui::{
     App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement,
     PathPromptOptions, Render, StatefulInteractiveElement, Styled, Window, div, img,
@@ -79,7 +79,7 @@ impl SettingsPage {
         surface_card(cx)
             .flex_shrink_0()
             .p_0()
-            .rounded(px(14.0))
+            .rounded(DesignTokens::RADIUS_LG)
             .flex()
             .flex_col()
     }
@@ -263,7 +263,7 @@ impl Render for SettingsPage {
                     .child(
                         div()
                             .id("settings-left-nav")
-                            .w(px(200.0))
+                            .w(DesignTokens::LABEL_COLUMN_WIDTH)
                             .flex_shrink_0()
                             .flex()
                             .flex_col()
@@ -415,7 +415,24 @@ impl Render for SettingsPage {
                                                         }),
                                                     ),
                                                 cx,
-                                            )),
+                                            ))
+                                        .child(Self::setting_row(
+                                            "Show command search bar",
+                                            "Display the quick command search bar in the sidebar.",
+                                            {
+                                                let enabled = settings.show_command_bar;
+                                                let store_cmd_bar = self.store.clone();
+                                                AppToggle::new("show-command-bar-pill")
+                                                    .checked(enabled)
+                                                    .on_click(move |_, window, cx| {
+                                                        store_cmd_bar.update(cx, |s, cx| {
+                                                            s.settings.show_command_bar = !enabled;
+                                                            s.save_settings(window, cx);
+                                                        });
+                                                    })
+                                            },
+                                            cx,
+                                        )),
                                     )
                                 },
                             )
@@ -500,7 +517,7 @@ impl Render for SettingsPage {
                                                     .gap_1p5()
                                                     .child(
                                                         div()
-                                                            .w(px(200.0))
+                                                            .w(DesignTokens::LABEL_COLUMN_WIDTH)
                                                             .font_family(
                                                                 cx.theme().mono_font_family.clone(),
                                                             )
@@ -613,11 +630,22 @@ impl Render for SettingsPage {
                                                     .label("Reset all")
                                                     .tooltip("Reset all keyboard shortcuts to defaults")
                                                     .on_click(move |_, window, cx| {
-                                                        store_reset_all.update(cx, |s, cx| {
-                                                            s.settings.reset_all_shortcuts();
-                                                            s.recording_shortcut = None;
-                                                            s.save_settings(window, cx);
-                                                        });
+                                                        let s_rst = store_reset_all.clone();
+                                                        open_confirm_dialog(
+                                                            "Reset All Keyboard Shortcuts?",
+                                                            "Are you sure you want to reset all keyboard shortcuts back to their default bindings?",
+                                                            "Reset All",
+                                                            true,
+                                                            move |_, window, cx| {
+                                                                s_rst.update(cx, |s, cx| {
+                                                                    s.settings.reset_all_shortcuts();
+                                                                    s.recording_shortcut = None;
+                                                                    s.save_settings(window, cx);
+                                                                });
+                                                            },
+                                                            window,
+                                                            cx,
+                                                        );
                                                     })
                                                     .into_any_element(),
                                             ),
@@ -733,7 +761,7 @@ impl Render for SettingsPage {
                                         .flex_shrink_0()
                                         .px_5()
                                         .py_4()
-                                        .rounded(px(14.0))
+                                        .rounded(DesignTokens::RADIUS_LG)
                                         .flex()
                                         .items_center()
                                         .justify_between()
@@ -745,7 +773,7 @@ impl Render for SettingsPage {
                                                 .gap_3()
                                                 .child(
                                                     img(APP_ICON_PATH)
-                                                        .size(px(34.0)),
+                                                        .size(DesignTokens::AVATAR_SIZE),
                                                 )
                                                 .child(
                                                     div()
@@ -774,7 +802,7 @@ impl Render for SettingsPage {
                                                 ),
                                         )
                                         .child(
-                                            mono_text("v0.1.0", cx)
+                                            mono_text(concat!("v", env!("CARGO_PKG_VERSION")), cx)
                                                 .text_xs()
                                                 .text_color(cx.theme().muted_foreground),
                                         ),

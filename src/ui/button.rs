@@ -51,7 +51,7 @@ impl AppButton {
                 .xsmall()
                 .rounded(DesignTokens::RADIUS_LG)
                 .h_auto()
-                .px(px(12.0))
+                .px(DesignTokens::GAP_MD)
                 .py(px(8.0)),
         }
     }
@@ -63,7 +63,7 @@ impl AppButton {
 
     /// Compact small button with smaller text and tighter padding.
     pub fn sm(mut self) -> Self {
-        self.inner = self.inner.xsmall().h_auto().px(px(8.0)).py(px(4.0));
+        self.inner = self.inner.xsmall().h_auto().px(DesignTokens::GAP_SM).py(px(4.0));
         self
     }
 
@@ -73,7 +73,7 @@ impl AppButton {
             .inner
             .with_size(Size::Medium)
             .h_auto()
-            .px(px(16.0))
+            .px(DesignTokens::GAP_LG)
             .py(px(10.0));
         self
     }
@@ -83,7 +83,7 @@ impl AppButton {
         self.inner = self
             .inner
             .rounded(DesignTokens::RADIUS_MD)
-            .size(px(30.0))
+            .size(DesignTokens::CONTROL_HEIGHT)
             .p_0();
         self
     }
@@ -94,7 +94,7 @@ impl AppButton {
             .inner
             .xsmall()
             .rounded(DesignTokens::RADIUS_SM)
-            .size(px(24.0))
+            .size(DesignTokens::CONTROL_HEIGHT_SM)
             .p_0();
         self
     }

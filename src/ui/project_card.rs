@@ -4,7 +4,7 @@ use crate::shared::theme::DesignTokens;
 use crate::ui::{mono_text, stack_badge, subtle_pill, surface_card};
 use gpui::{
     App, Entity, Hsla, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
-    Styled, div, prelude::FluentBuilder as _, px, rgb,
+    Styled, div, prelude::FluentBuilder as _, rgb,
 };
 use gpui_kit::component::theme::ActiveTheme;
 use gpui_kit::component::{Icon, Sizable};
@@ -49,7 +49,7 @@ pub fn project_card(
                 .child(
                     div()
                         .flex_shrink_0()
-                        .size(px(34.0))
+                        .size(DesignTokens::AVATAR_SIZE)
                         .rounded(DesignTokens::RADIUS_MD)
                         .bg(accent.opacity(0.14))
                         .flex()

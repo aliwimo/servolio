@@ -8,7 +8,9 @@ const APP_ICON_128: &[u8] = include_bytes!("../assets/icon/128-icon.png");
 #[cfg(target_os = "macos")]
 const APP_ICON_512: &[u8] = include_bytes!("../assets/icon/512-icon.png");
 
-/// Combines Servolio's embedded app icons with `gpui_kit::assets::Assets`.
+gpui_kit::assets::icon_assets!(ExtraIcons, [Activity, Command, Laptop, Server, Trash]);
+
+/// Combines Servolio's embedded app icons with `gpui_kit::assets::Assets` and `ExtraIcons`.
 pub struct AppAssets;
 
 impl AssetSource for AppAssets {
@@ -16,15 +18,52 @@ impl AssetSource for AppAssets {
         if path == APP_ICON_PATH {
             return Ok(Some(Cow::Borrowed(APP_ICON_128)));
         }
+        if let Some(bytes) = ExtraIcons.load(path)? {
+            return Ok(Some(bytes));
+        }
         gpui_kit::assets::Assets.load(path)
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
         let mut items = gpui_kit::assets::Assets.list(path)?;
+        items.extend(ExtraIcons.list(path)?);
         if path.is_empty() || path == "app" {
             items.push(APP_ICON_PATH.into());
         }
+        items.sort();
+        items.dedup();
         Ok(items)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui_kit::assets::IconName;
+
+    #[test]
+    fn test_sidebar_and_header_icons_exist_in_assets() {
+        for icon in [
+            IconName::Activity,
+            IconName::Command,
+            IconName::Laptop,
+            IconName::Server,
+            IconName::LayoutDashboard,
+            IconName::Folder,
+            IconName::FolderOpen,
+            IconName::SquareTerminal,
+            IconName::Settings,
+            IconName::Search,
+            IconName::Trash,
+        ] {
+            let path = icon.path();
+            assert!(
+                AppAssets.load(path.as_ref()).ok().flatten().is_some(),
+                "Icon {:?} ({}) missing from AppAssets",
+                icon,
+                path
+            );
+        }
     }
 }
 

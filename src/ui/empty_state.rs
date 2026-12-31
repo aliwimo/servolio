@@ -1,5 +1,5 @@
 use crate::shared::theme::DesignTokens;
-use gpui::{App, IntoElement, ParentElement, SharedString, Styled, div, px};
+use gpui::{App, IntoElement, ParentElement, SharedString, Styled, div};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::theme::ActiveTheme;
 use gpui_kit::component::{Icon, Sizable};
@@ -26,7 +26,7 @@ pub fn empty_state(
         .gap_2()
         .child(
             div()
-                .size(px(34.0))
+                .size(DesignTokens::AVATAR_SIZE)
                 .rounded(DesignTokens::RADIUS_MD)
                 .bg(cx.theme().muted)
                 .flex()

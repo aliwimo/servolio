@@ -71,6 +71,8 @@ pub struct AppSettings {
     pub default_ssh_key: String,
     pub auto_connect_remote: bool,
     pub auto_open_terminal: bool,
+    #[serde(default)]
+    pub show_command_bar: bool,
     pub shortcuts: Vec<ShortcutBinding>,
 }
 
@@ -82,6 +84,7 @@ impl Default for AppSettings {
             default_ssh_key: "~/.ssh/id_ed25519".to_string(),
             auto_connect_remote: false,
             auto_open_terminal: true,
+            show_command_bar: false,
             shortcuts: ShortcutAction::all()
                 .iter()
                 .map(|&action| ShortcutBinding {

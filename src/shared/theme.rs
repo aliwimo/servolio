@@ -8,8 +8,7 @@ use gpui_kit::component::theme::{Theme, ThemeMode};
 pub struct DesignTokens;
 
 impl DesignTokens {
-    pub const TOPBAR_HEIGHT: Pixels = px(48.0);
-    pub const SUBBAR_HEIGHT: Pixels = px(40.0);
+    pub const HEADER_HEIGHT: Pixels = px(44.0);
     pub const PAGE_MAX_WIDTH: Pixels = px(1020.0);
     pub const CARD_PADDING_X: Pixels = px(16.0);
     pub const CARD_PADDING_Y: Pixels = px(14.0);
@@ -21,6 +20,26 @@ impl DesignTokens {
     pub const RADIUS_MD: Pixels = px(8.0);
     pub const RADIUS_LG: Pixels = px(10.0);
     pub const RADIUS_PILL: Pixels = px(999.0);
+
+    // Control sizing
+    pub const CONTROL_HEIGHT: Pixels = px(30.0);
+    pub const CONTROL_HEIGHT_SM: Pixels = px(24.0);
+    pub const BRAND_ICON_SIZE: Pixels = px(20.0);
+    pub const ICON_MD: Pixels = px(16.0);
+    pub const AVATAR_SIZE: Pixels = px(34.0);
+    pub const STATUS_DOT: Pixels = px(7.0);
+
+    // Pill / tag padding
+    pub const PILL_PADDING_Y: Pixels = px(2.0);
+
+    // Dialog widths
+    pub const DIALOG_WIDTH_SM: Pixels = px(480.0);
+    pub const DIALOG_WIDTH_MD: Pixels = px(560.0);
+
+    // Side panels / lists
+    pub const NAV_SIDEBAR_WIDTH: Pixels = px(248.0);
+    pub const SIDEBAR_WIDTH: Pixels = px(220.0);
+    pub const LABEL_COLUMN_WIDTH: Pixels = px(200.0);
 }
 
 fn hex(v: u32) -> Hsla {
@@ -40,8 +59,7 @@ pub fn apply_theme(pref: ThemePreference, window: Option<&mut Window>, cx: &mut 
     };
 
     Theme::change(mode, window, cx);
-    {
-        let theme = Theme::global_mut(cx);
+    Theme::update(cx, |theme| {
         theme.font_family = "Roboto".into();
         theme.mono_font_family = "Roboto Mono".into();
         theme.radius = DesignTokens::RADIUS_MD;
@@ -62,6 +80,14 @@ pub fn apply_theme(pref: ThemePreference, window: Option<&mut Window>, cx: &mut 
             c.ring = hex(0x9ca3af);
             c.accent = hex(0xeeeff2);
             c.accent_foreground = hex(0x111827);
+
+            c.sidebar = hex(0xf9fafb);
+            c.sidebar_foreground = hex(0x111827);
+            c.sidebar_border = hex(0xe4e6ea);
+            c.sidebar_accent = hex(0xecedef);
+            c.sidebar_accent_foreground = hex(0x111827);
+            c.sidebar_primary = hex(0x18181b);
+            c.sidebar_primary_foreground = hex(0xffffff);
 
             c.primary = hex(0x18181b);
             c.primary_hover = hex(0x27272a);
@@ -96,6 +122,14 @@ pub fn apply_theme(pref: ThemePreference, window: Option<&mut Window>, cx: &mut 
             c.accent = hex(0x24242c);
             c.accent_foreground = hex(0xf4f4f5);
 
+            c.sidebar = hex(0x121216);
+            c.sidebar_foreground = hex(0xf4f4f5);
+            c.sidebar_border = hex(0x282830);
+            c.sidebar_accent = hex(0x22222a);
+            c.sidebar_accent_foreground = hex(0xf4f4f5);
+            c.sidebar_primary = hex(0xf4f4f5);
+            c.sidebar_primary_foreground = hex(0x111827);
+
             c.primary = hex(0xf4f4f5);
             c.primary_hover = hex(0xe4e4e7);
             c.primary_active = hex(0xd4d4d8);
@@ -115,7 +149,6 @@ pub fn apply_theme(pref: ThemePreference, window: Option<&mut Window>, cx: &mut 
             c.danger = hex(0xef4444);
             c.warning = hex(0xf59e0b);
         }
-    }
+    });
     Theme::sync_scrollbar_appearance(cx);
-    cx.refresh_windows();
 }

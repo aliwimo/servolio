@@ -1,4 +1,1 @@
-commands:
-- name: npm version
-  shell: npm -v
-  require_confirmation: false
+commands: []

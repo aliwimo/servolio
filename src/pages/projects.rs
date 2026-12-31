@@ -7,7 +7,7 @@ use crate::widgets::project_dialog::open_discover_dialog;
 use chrono::Utc;
 use gpui::{
     AppContext, Context, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
-    PathPromptOptions, Render, Styled, Window, div, prelude::FluentBuilder as _, px,
+    PathPromptOptions, Render, Styled, Window, div, prelude::FluentBuilder as _,
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable;
@@ -111,7 +111,7 @@ impl Render for ProjectsPage {
                                     .flex()
                                     .items_center()
                                     .justify_between()
-                                    .gap_3()
+                                    .gap(DesignTokens::GAP_MD)
                                     .child(
                                         div()
                                             .flex()
@@ -221,7 +221,7 @@ impl Render for ProjectsPage {
                                 div()
                                     .flex()
                                     .items_center()
-                                    .gap_2()
+                                    .gap(DesignTokens::GAP_SM)
                                     .on_key_down(cx.listener(
                                         |this, ev: &KeyDownEvent, window, cx| {
                                             if ev.keystroke.key == "enter"
@@ -266,7 +266,7 @@ impl Render for ProjectsPage {
                                 Some(apps.len()),
                                 Some(
                                     div()
-                                        .w(px(220.0))
+                                        .w(DesignTokens::SIDEBAR_WIDTH)
                                         .child(AppInput::new(&self.search_input))
                                         .into_any_element(),
                                 ),

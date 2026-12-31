@@ -1,5 +1,6 @@
 use crate::app::AppStore;
 use crate::entities::{AuthType, Machine, MachineKind, MachineStatus};
+use crate::shared::theme::DesignTokens;
 use crate::ui::form_field;
 use crate::ui::AppInput;
 use crate::ui::AppButton;
@@ -103,7 +104,7 @@ pub fn open_machine_dialog(
 
         dialog
             .title(if is_edit { "Edit Remote Machine" } else { "Add Remote Machine" })
-            .w(gpui::px(480.0))
+            .w(DesignTokens::DIALOG_WIDTH_SM)
             .child(
                 div()
                     .flex()
@@ -122,7 +123,7 @@ pub fn open_machine_dialog(
                             )
                             .child(
                                 div()
-                                    .w(gpui::px(90.0))
+                                    .w(DesignTokens::CONTROL_HEIGHT * 3.0)
                                     .font_family(cx.theme().mono_font_family.clone())
                                     .child(form_field("Port", AppInput::new(&port_input), cx)),
                             ),

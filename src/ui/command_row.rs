@@ -7,7 +7,6 @@ use gpui::{
     prelude::FluentBuilder as _,
 };
 use gpui_kit::assets::IconName;
-use gpui_kit::component::Sizable;
 use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::theme::ActiveTheme;
 
@@ -156,13 +155,16 @@ pub fn command_row(
                     el.child(
                         AppButton::new(SharedString::from(format!("{}-del-{}", id_prefix, idx)))
                             .ghost()
-                            .small()
-                            .icon(IconName::Delete)
+                            .icon_only_sm()
+                            .icon(IconName::Trash)
                             .tooltip("Delete command")
                             .on_click(move |_, window, cx| {
-                                store_del.update(cx, |s, cx| {
-                                    s.delete_command(&cmd_id_del, window, cx);
-                                });
+                                AppStore::request_delete_command(
+                                    store_del.clone(),
+                                    cmd_id_del.clone(),
+                                    window,
+                                    cx,
+                                );
                             }),
                     )
                 }),

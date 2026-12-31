@@ -8,7 +8,7 @@ use crate::ui::{
 use crate::widgets::machine_dialog::open_machine_dialog;
 use gpui::{
     Context, Entity, Hsla, InteractiveElement, IntoElement, ParentElement, Render,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px, rgb,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _,
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -230,7 +230,7 @@ impl Render for OverviewPage {
                                             m.display_target()
                                         };
 
-                                        let remote_blue: Hsla = rgb(0x3b82f6).into();
+                                        let remote_blue: Hsla = cx.theme().info;
                                         let icon_bg = if is_remote {
                                             remote_blue.opacity(0.12)
                                         } else {
@@ -275,7 +275,7 @@ impl Render for OverviewPage {
                                                     .child(
                                                         div()
                                                             .flex_shrink_0()
-                                                            .size(px(34.0))
+                                                            .size(DesignTokens::AVATAR_SIZE)
                                                             .rounded(DesignTokens::RADIUS_MD)
                                                             .bg(icon_bg)
                                                             .flex()
@@ -430,18 +430,14 @@ impl Render for OverviewPage {
                                                                     )
                                                                     .item(
                                                                         PopupMenuItem::new("Delete")
-                                                                            .icon(IconName::Delete)
+                                                                            .icon(IconName::Trash)
                                                                             .on_click(
                                                                                 move |_, window, cx| {
-                                                                                    s_d.update(
+                                                                                    AppStore::request_delete_machine(
+                                                                                        s_d.clone(),
+                                                                                        mid_d.clone(),
+                                                                                        window,
                                                                                         cx,
-                                                                                        |s, cx| {
-                                                                                            s.delete_machine(
-                                                                                                &mid_d,
-                                                                                                window,
-                                                                                                cx,
-                                                                                            );
-                                                                                        },
                                                                                     );
                                                                                 },
                                                                             ),

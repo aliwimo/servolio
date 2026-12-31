@@ -42,6 +42,19 @@ impl Database {
         Ok(db)
     }
 
+    #[cfg(test)]
+    pub fn open_in_memory() -> Result<Self, String> {
+        let conn = Connection::open_in_memory()
+            .map_err(|e| format!("Failed to open in-memory SQLite database: {}", e))?;
+        let db = Self {
+            conn,
+            path: PathBuf::from(":memory:"),
+        };
+        db.migrate()?;
+        db.ensure_local_machine()?;
+        Ok(db)
+    }
+
     fn migrate(&self) -> Result<(), String> {
         self.conn
             .execute_batch(

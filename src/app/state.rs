@@ -10,7 +10,8 @@ use crate::features::{
 use crate::shared::db::{Database, DbStats, LOCAL_MACHINE_ID};
 use crate::shared::process::{ProcessEvent, ProcessHandle};
 use crate::shared::theme::apply_theme;
-use gpui::{App, Context, Window};
+use crate::ui::open_confirm_dialog;
+use gpui::{App, Context, Entity, Window};
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::notification::Notification;
 use std::collections::HashMap;
@@ -22,6 +23,7 @@ pub enum AppRoute {
     Projects,
     ProjectDetail(String),
     Commands,
+    Processes,
     Settings,
 }
 
@@ -45,7 +47,10 @@ pub struct AppStore {
 
 impl AppStore {
     pub fn new() -> Result<Self, String> {
-        let db = Database::open()?;
+        Self::with_db(Database::open()?)
+    }
+
+    pub fn with_db(db: Database) -> Result<Self, String> {
         let machines = db.list_machines()?;
         let applications = db.list_applications()?;
         let commands = db.list_commands()?;
@@ -343,6 +348,85 @@ impl AppStore {
         cx.notify();
     }
 
+    pub fn request_delete_machine(
+        store: Entity<Self>,
+        machine_id: String,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let Some(machine) = store
+            .read(cx)
+            .machines
+            .iter()
+            .find(|m| m.id == machine_id)
+            .cloned()
+        else {
+            return;
+        };
+        if machine.is_local() {
+            Self::toast_error("Cannot delete the local machine", window, cx);
+            return;
+        }
+        let app_count = store
+            .read(cx)
+            .applications
+            .iter()
+            .filter(|a| a.machine_id == machine_id)
+            .count();
+        let cmd_count = store
+            .read(cx)
+            .commands
+            .iter()
+            .filter(|c| c.machine_id.as_deref() == Some(&machine_id))
+            .count();
+
+        let mut extra = Vec::new();
+        if app_count > 0 {
+            extra.push(format!(
+                "{} project{}",
+                app_count,
+                if app_count == 1 { "" } else { "s" }
+            ));
+        }
+        if cmd_count > 0 {
+            extra.push(format!(
+                "{} command{}",
+                cmd_count,
+                if cmd_count == 1 { "" } else { "s" }
+            ));
+        }
+
+        let description = if extra.is_empty() {
+            format!(
+                "Are you sure you want to delete remote machine '{}' ({})? Active connections on this machine will be closed. This action cannot be undone.",
+                machine.name,
+                machine.display_target()
+            )
+        } else {
+            format!(
+                "Are you sure you want to delete remote machine '{}' ({})? This will also remove {} associated with it from Servolio. This action cannot be undone.",
+                machine.name,
+                machine.display_target(),
+                extra.join(" and ")
+            )
+        };
+
+        open_confirm_dialog(
+            format!("Delete Machine '{}'?", machine.name),
+            description,
+            "Delete Machine",
+            true,
+            move |_, window, cx| {
+                let mid = machine_id.clone();
+                store.update(cx, |s, cx| {
+                    s.delete_machine(&mid, window, cx);
+                });
+            },
+            window,
+            cx,
+        );
+    }
+
     pub fn save_application(
         &mut self,
         app: Application,
@@ -385,6 +469,64 @@ impl AppStore {
         }
         Self::toast_success("Project removed", window, cx);
         cx.notify();
+    }
+
+    pub fn request_delete_application(
+        store: Entity<Self>,
+        app_id: String,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let Some(app) = store
+            .read(cx)
+            .applications
+            .iter()
+            .find(|a| a.id == app_id)
+            .cloned()
+        else {
+            return;
+        };
+        let machine_name = store
+            .read(cx)
+            .machines
+            .iter()
+            .find(|m| m.id == app.machine_id)
+            .map(|m| m.name.clone())
+            .unwrap_or_else(|| "Selected Machine".to_string());
+        let cmd_count = store.read(cx).commands_for_project(&app_id).len();
+
+        let cmd_note = if cmd_count > 0 {
+            format!(
+                " and its {} saved project command{}",
+                cmd_count,
+                if cmd_count == 1 { "" } else { "s" }
+            )
+        } else {
+            String::new()
+        };
+
+        let description = format!(
+            "Are you sure you want to remove project '{}' ({} on '{}'){} from Servolio? Your files on disk will not be deleted.",
+            app.name,
+            app.display_path(),
+            machine_name,
+            cmd_note
+        );
+
+        open_confirm_dialog(
+            format!("Delete Project '{}'?", app.name),
+            description,
+            "Delete Project",
+            true,
+            move |_, window, cx| {
+                let aid = app_id.clone();
+                store.update(cx, |s, cx| {
+                    s.delete_application(&aid, window, cx);
+                });
+            },
+            window,
+            cx,
+        );
     }
 
     pub fn sync_yaml_from_disk_for_app(&mut self, app: &Application, cx: &mut Context<Self>) {
@@ -490,6 +632,49 @@ impl AppStore {
         cx.notify();
     }
 
+    pub fn request_delete_command(
+        store: Entity<Self>,
+        cmd_id: String,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let Some(cmd) = store
+            .read(cx)
+            .commands
+            .iter()
+            .find(|c| c.id == cmd_id)
+            .cloned()
+        else {
+            return;
+        };
+
+        let yaml_note = if cmd.application_id.is_some() {
+            " It will also be removed from the project's YAML configuration."
+        } else {
+            ""
+        };
+
+        let description = format!(
+            "Are you sure you want to delete command '{}' (`{}`)?{} This action cannot be undone.",
+            cmd.name, cmd.command, yaml_note
+        );
+
+        open_confirm_dialog(
+            format!("Delete Command '{}'?", cmd.name),
+            description,
+            "Delete Command",
+            true,
+            move |_, window, cx| {
+                let cid = cmd_id.clone();
+                store.update(cx, |s, cx| {
+                    s.delete_command(&cid, window, cx);
+                });
+            },
+            window,
+            cx,
+        );
+    }
+
     fn write_back_project_yaml(&self, app_id: &str) {
         let Some(app) = self.applications.iter().find(|a| a.id == app_id) else {
             return;
@@ -504,6 +689,56 @@ impl AppStore {
     }
 
     pub fn run_command_item(
+        &mut self,
+        item: &CommandItem,
+        open_in_terminal: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if item.require_confirmation {
+            let store = cx.entity().clone();
+            let item_clone = item.clone();
+            let machine_id = item
+                .machine_id
+                .clone()
+                .unwrap_or_else(|| self.selected_machine_id.clone());
+            let machine_name = self
+                .machines
+                .iter()
+                .find(|m| m.id == machine_id)
+                .map(|m| m.name.clone())
+                .unwrap_or_else(|| machine_id.clone());
+            let working_dir = item
+                .working_dir
+                .clone()
+                .unwrap_or_else(|| self.active_working_dir());
+
+            let description = format!(
+                "Run '{}' (`{}`) on '{}' in '{}'?",
+                item.name, item.command, machine_name, working_dir
+            );
+
+            open_confirm_dialog(
+                format!("Run Command '{}'?", item.name),
+                description,
+                "Run Command",
+                false,
+                move |_, window, cx| {
+                    let cmd = item_clone.clone();
+                    store.update(cx, |s, cx| {
+                        s.execute_command_item_now(&cmd, open_in_terminal, window, cx);
+                    });
+                },
+                window,
+                cx,
+            );
+            return;
+        }
+
+        self.execute_command_item_now(item, open_in_terminal, window, cx);
+    }
+
+    pub fn execute_command_item_now(
         &mut self,
         item: &CommandItem,
         open_in_terminal: bool,
@@ -759,5 +994,244 @@ impl AppStore {
 
     pub fn toast_error(msg: impl Into<String>, window: &mut Window, cx: &mut App) {
         window.push_notification(Notification::error(msg.into()), cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::entities::{AuthType, MachineKind, ProjectType};
+    use gpui::{AppContext, IntoElement, Render, TestAppContext, VisualTestContext, div, px, size};
+    use gpui_kit::component::dialog::{Cancel, Confirm};
+    use gpui_kit::component::{Root, WindowExt};
+
+    struct DummyView;
+    impl Render for DummyView {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+        }
+    }
+
+    fn setup_test_window(cx: &mut TestAppContext) -> (Entity<AppStore>, VisualTestContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+        });
+        let mut store_opt = None;
+        let window = cx.open_window(size(px(900.0), px(640.0)), |window, cx| {
+            let store = cx.new(|_| {
+                AppStore::with_db(Database::open_in_memory().unwrap()).unwrap()
+            });
+            store_opt = Some(store);
+            let view = cx.new(|_| DummyView);
+            Root::new(view, window, cx)
+        });
+        let vcx = VisualTestContext::from_window(window.into(), cx);
+        (store_opt.unwrap(), vcx)
+    }
+
+    #[gpui::test]
+    fn test_delete_machine_project_and_command_require_confirmation(cx: &mut TestAppContext) {
+        let (store, mut vcx) = setup_test_window(cx);
+
+        // Seed a remote machine, a project, and a command
+        vcx.update(|window, cx| {
+            store.update(cx, |s, cx| {
+                s.save_machine(
+                    Machine {
+                        id: "m-remote-1".into(),
+                        name: "Staging Server".into(),
+                        kind: MachineKind::Remote,
+                        host: "10.0.0.5".into(),
+                        port: 22,
+                        username: "deploy".into(),
+                        auth_type: AuthType::Key,
+                        identity_file: None,
+                        password: None,
+                        status: MachineStatus::Offline,
+                        metrics: None,
+                        created_at: "2026-01-01T00:00:00Z".into(),
+                    },
+                    window,
+                    cx,
+                );
+                s.save_application(
+                    Application {
+                        id: "app-1".into(),
+                        machine_id: LOCAL_MACHINE_ID.into(),
+                        name: "Billing API".into(),
+                        path: "/tmp/billing-api".into(),
+                        project_type: ProjectType::Rust,
+                        color_index: 2,
+                        icon_index: 0,
+                        created_at: "2026-01-01T00:00:00Z".into(),
+                    },
+                    window,
+                    cx,
+                );
+                s.save_command(
+                    CommandItem {
+                        id: "cmd-1".into(),
+                        name: "Drop Cache".into(),
+                        command: "echo clear".into(),
+                        description: None,
+                        scope: CommandScope::Global,
+                        machine_id: None,
+                        application_id: None,
+                        working_dir: None,
+                        timeout_secs: None,
+                        require_confirmation: false,
+                        tags: vec![],
+                        from_yaml: false,
+                        script_path: None,
+                        created_at: "2026-01-01T00:00:00Z".into(),
+                    },
+                    window,
+                    cx,
+                );
+            });
+        });
+        vcx.run_until_parked();
+
+        // 1. Command deletion: request -> Cancel keeps it -> request -> Confirm deletes it
+        vcx.update(|window, cx| {
+            AppStore::request_delete_command(store.clone(), "cmd-1".into(), window, cx);
+            assert!(window.has_active_dialog(cx));
+        });
+        vcx.run_until_parked();
+        vcx.update(|_, cx| {
+            assert!(store.read(cx).commands.iter().any(|c| c.id == "cmd-1"));
+        });
+        vcx.dispatch_action(Cancel);
+        vcx.run_until_parked();
+        vcx.update(|window, cx| {
+            assert!(!window.has_active_dialog(cx));
+            assert!(store.read(cx).commands.iter().any(|c| c.id == "cmd-1"));
+            AppStore::request_delete_command(store.clone(), "cmd-1".into(), window, cx);
+        });
+        vcx.run_until_parked();
+        vcx.dispatch_action(Confirm { secondary: false });
+        vcx.run_until_parked();
+        vcx.update(|window, cx| {
+            assert!(!window.has_active_dialog(cx));
+            assert!(!store.read(cx).commands.iter().any(|c| c.id == "cmd-1"));
+        });
+
+        // 2. Project deletion: request -> Cancel keeps it -> request -> Confirm deletes it
+        vcx.update(|window, cx| {
+            AppStore::request_delete_application(store.clone(), "app-1".into(), window, cx);
+            assert!(window.has_active_dialog(cx));
+        });
+        vcx.run_until_parked();
+        vcx.update(|_, cx| {
+            assert!(store.read(cx).applications.iter().any(|a| a.id == "app-1"));
+        });
+        vcx.dispatch_action(Cancel);
+        vcx.run_until_parked();
+        vcx.update(|window, cx| {
+            assert!(store.read(cx).applications.iter().any(|a| a.id == "app-1"));
+            AppStore::request_delete_application(store.clone(), "app-1".into(), window, cx);
+        });
+        vcx.run_until_parked();
+        vcx.dispatch_action(Confirm { secondary: false });
+        vcx.run_until_parked();
+        vcx.update(|_, cx| {
+            assert!(!store.read(cx).applications.iter().any(|a| a.id == "app-1"));
+        });
+
+        // 3. Machine deletion: request -> Cancel keeps it -> request -> Confirm deletes it
+        vcx.update(|window, cx| {
+            AppStore::request_delete_machine(store.clone(), "m-remote-1".into(), window, cx);
+            assert!(window.has_active_dialog(cx));
+        });
+        vcx.run_until_parked();
+        vcx.update(|_, cx| {
+            assert!(store.read(cx).machines.iter().any(|m| m.id == "m-remote-1"));
+        });
+        vcx.dispatch_action(Cancel);
+        vcx.run_until_parked();
+        vcx.update(|window, cx| {
+            assert!(store.read(cx).machines.iter().any(|m| m.id == "m-remote-1"));
+            AppStore::request_delete_machine(store.clone(), "m-remote-1".into(), window, cx);
+        });
+        vcx.run_until_parked();
+        vcx.dispatch_action(Confirm { secondary: false });
+        vcx.run_until_parked();
+        vcx.update(|_, cx| {
+            assert!(!store.read(cx).machines.iter().any(|m| m.id == "m-remote-1"));
+        });
+    }
+
+    #[gpui::test]
+    fn test_command_with_require_confirmation_prompts_before_running(cx: &mut TestAppContext) {
+        let (store, mut vcx) = setup_test_window(cx);
+
+        // Register an offline remote machine so confirming attempts execution on it
+        // (posting an offline-machine notification rather than spawning an OS thread).
+        vcx.update(|_, cx| {
+            store.update(cx, |s, _| {
+                s.machines.push(Machine {
+                    id: "m-offline".into(),
+                    name: "Prod DB".into(),
+                    kind: MachineKind::Remote,
+                    host: "10.0.0.9".into(),
+                    port: 22,
+                    username: "admin".into(),
+                    auth_type: AuthType::Key,
+                    identity_file: None,
+                    password: None,
+                    status: MachineStatus::Offline,
+                    metrics: None,
+                    created_at: "2026-01-01T00:00:00Z".into(),
+                });
+            });
+        });
+        vcx.run_until_parked();
+
+        let guarded_cmd = CommandItem {
+            id: "cmd-guarded".into(),
+            name: "Guarded Echo".into(),
+            command: "echo guarded".into(),
+            description: None,
+            scope: CommandScope::Machine,
+            machine_id: Some("m-offline".into()),
+            application_id: None,
+            working_dir: Some("/tmp".into()),
+            timeout_secs: None,
+            require_confirmation: true,
+            tags: vec![],
+            from_yaml: false,
+            script_path: None,
+            created_at: "2026-01-01T00:00:00Z".into(),
+        };
+
+        vcx.update(|window, cx| {
+            store.update(cx, |s, cx| {
+                s.run_command_item(&guarded_cmd, false, window, cx);
+            });
+            assert!(window.has_active_dialog(cx));
+            // Not executed yet while waiting for confirmation
+            assert_eq!(window.notifications(cx).len(), 0);
+        });
+        vcx.run_until_parked();
+
+        // Cancel prevents execution completely
+        vcx.dispatch_action(Cancel);
+        vcx.run_until_parked();
+        vcx.update(|window, cx| {
+            assert!(!window.has_active_dialog(cx));
+            assert_eq!(window.notifications(cx).len(), 0);
+            store.update(cx, |s, cx| {
+                s.run_command_item(&guarded_cmd, false, window, cx);
+            });
+        });
+        vcx.run_until_parked();
+
+        // Confirm invokes execute_command_item_now (which notifies about offline machine)
+        vcx.dispatch_action(Confirm { secondary: false });
+        vcx.run_until_parked();
+        vcx.update(|window, cx| {
+            assert!(!window.has_active_dialog(cx));
+            assert_eq!(window.notifications(cx).len(), 1);
+        });
     }
 }

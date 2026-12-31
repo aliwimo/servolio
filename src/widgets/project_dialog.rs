@@ -1,6 +1,7 @@
 use crate::app::AppStore;
 use crate::entities::{Application, COLOR_PRESETS, PROJECT_ICONS, ProjectType};
 use crate::features::project_ops::{discover_applications, inspect_project_path};
+use crate::shared::theme::DesignTokens;
 use crate::ui::form_field;
 use crate::ui::AppInput;
 use crate::ui::AppButton;
@@ -88,7 +89,7 @@ pub fn open_project_dialog(
 
         dialog
             .title(if is_edit { "Edit Project" } else { "Add Project" })
-            .w(gpui::px(560.0))
+            .w(DesignTokens::DIALOG_WIDTH_MD)
             .child(
                 div()
                     .flex()
@@ -234,7 +235,7 @@ pub fn open_project_dialog(
                                 let is_sel = cur_color == idx;
                                 div()
                                     .id(("color-preset", idx))
-                                    .size(px(20.0))
+                                    .size(DesignTokens::CONTROL_HEIGHT_SM - px(4.0))
                                     .rounded_full()
                                     .bg(rgb(preset.hex))
                                     .cursor_pointer()
@@ -261,8 +262,8 @@ pub fn open_project_dialog(
                                 let is_sel = cur_icon == idx;
                                 div()
                                     .id(("icon-preset", idx))
-                                    .size(px(26.0))
-                                    .rounded(px(6.0))
+                                    .size(DesignTokens::CONTROL_HEIGHT_SM + px(2.0))
+                                    .rounded(DesignTokens::RADIUS_SM)
                                     .flex()
                                     .items_center()
                                     .justify_center()
@@ -371,7 +372,7 @@ pub fn open_discover_dialog(
 
         dialog
             .title("Discover Projects in Directory")
-            .w(gpui::px(480.0))
+            .w(DesignTokens::DIALOG_WIDTH_SM)
             .child(
                 div()
                     .flex()

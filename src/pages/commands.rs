@@ -5,7 +5,7 @@ use crate::ui::{AppInput, AppButton, command_row, empty_state, page_container, s
 use crate::widgets::command_dialog::open_command_dialog;
 use gpui::{
     AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled,
-    Window, div, prelude::FluentBuilder as _, px,
+    Window, div, prelude::FluentBuilder as _,
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable;
@@ -81,7 +81,7 @@ impl Render for CommandsPage {
                                         .gap_2()
                                         .child(
                                             div()
-                                                .w(px(210.0))
+                                                .w(DesignTokens::SIDEBAR_WIDTH)
                                                 .child(AppInput::new(&self.search_input)),
                                         )
                                         .child(

@@ -51,7 +51,8 @@ impl MachineOverviewPage {
                     .child(
                         div()
                             .flex_shrink_0()
-                            .size(px(24.0))
+                            .size(DesignTokens::CONTROL_HEIGHT_SM)
+                            .rounded(DesignTokens::RADIUS_SM)
                             .bg(cx.theme().muted)
                             .flex()
                             .items_center()
@@ -101,7 +102,7 @@ impl Render for MachineOverviewPage {
                 .p(DesignTokens::PAGE_PADDING)
                 .child(empty_state(
                     "No machine selected",
-                    "Select a machine from the top bar.",
+                    "Select a machine from the sidebar.",
                     IconName::HardDrive,
                     cx,
                 ))

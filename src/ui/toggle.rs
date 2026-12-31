@@ -1,3 +1,4 @@
+use crate::shared::theme::DesignTokens;
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement,
     RenderOnce, StatefulInteractiveElement, Styled, Window, div, px,
@@ -87,7 +88,7 @@ impl RenderOnce for AppToggle {
 
         el.child(
             div()
-                .size(px(16.0))
+                .size(DesignTokens::ICON_MD)
                 .rounded_full()
                 .bg(cx.theme().primary_foreground),
         )
