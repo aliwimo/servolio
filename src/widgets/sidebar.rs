@@ -471,7 +471,7 @@ impl Render for AppSidebar {
                                         pal.on_surface_variant
                                     }),
                             )
-                            .child(div().text_size(px(13.0)).truncate().child("Open Ports")),
+                            .child(div().text_size(px(13.0)).truncate().child("Ports")),
                     )
                     .when(port_count > 0, |d| {
                         d.child(

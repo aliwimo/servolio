@@ -243,15 +243,19 @@ impl Render for ContextHeader {
                                     .text_size(px(20.0))
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .text_color(pal.on_surface)
-                                    .child("Open Ports"),
+                                    .child("Ports"),
                             )
-                            .child(div().text_color(pal.outline_variant).child("/"))
                             .child(
                                 div()
-                                    .text_size(px(13.0))
-                                    .text_color(pal.on_surface_variant)
-                                    .truncate()
-                                    .child("Listening TCP & UDP ports across machines"),
+                                    .px_2()
+                                    .py(px(2.0))
+                                    .rounded(DesignTokens::RADIUS_SM)
+                                    .bg(pal.tag_bg)
+                                    .child(
+                                        mono_text(target_pill_text.clone(), cx)
+                                            .text_xs()
+                                            .text_color(pal.on_surface_variant),
+                                    ),
                             ),
                         AppRoute::Processes => left
                             .child(

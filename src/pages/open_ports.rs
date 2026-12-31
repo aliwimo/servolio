@@ -7,7 +7,7 @@ use crate::ui::{
 };
 use gpui::{
     AppContext, ClipboardItem, Context, Entity, InteractiveElement, IntoElement, ParentElement,
-    Render, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    Render, SharedString, Styled, Window, div,
     prelude::FluentBuilder as _, px,
 };
 use gpui_kit::assets::IconName;
@@ -16,12 +16,11 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{Icon, Sizable};
 
-/// Open Ports Page (`servolio_open_ports`) showing listening TCP ports grouped by machine
-/// with machine segmented filter tabs, search filter, `Open` / `Forward` / `Copy` / `Terminate` actions.
+/// Ports Page (`servolio_open_ports`) showing listening TCP/UDP ports for the selected machine
+/// with search filter and `Open` / `Forward` / `Copy` / `Terminate` actions.
 pub struct OpenPortsPage {
     store: Entity<AppStore>,
     search_input: Entity<InputState>,
-    machine_filter: Option<String>, // None => All Machines, Some(id) => specific machine
 }
 
 impl OpenPortsPage {
@@ -32,7 +31,6 @@ impl OpenPortsPage {
         Self {
             store,
             search_input,
-            machine_filter: None,
         }
     }
 }
@@ -42,20 +40,23 @@ impl Render for OpenPortsPage {
         let pal = studio_palette(cx);
         let query = self.search_input.read(cx).value().trim().to_lowercase();
         let state = self.store.read(cx);
-        let machines = state.machines.clone();
-        let all_ports = state.open_ports.clone();
-        let total_ports = all_ports.len();
-        let active_filter = self.machine_filter.clone();
+        let selected_machine = state.selected_machine().cloned();
+        let selected_machine_id = selected_machine
+            .as_ref()
+            .map(|m| m.id.clone())
+            .unwrap_or_default();
+        let machine_ports: Vec<_> = state
+            .open_ports
+            .iter()
+            .filter(|p| p.machine_id == selected_machine_id)
+            .cloned()
+            .collect();
+        let total_ports = machine_ports.len();
 
         // Filter ports by query
-        let filtered_ports: Vec<_> = all_ports
+        let filtered_ports: Vec<_> = machine_ports
             .iter()
             .filter(|p| {
-                if let Some(ref mid) = active_filter {
-                    if &p.machine_id != mid {
-                        return false;
-                    }
-                }
                 if query.is_empty() {
                     return true;
                 }
@@ -74,81 +75,11 @@ impl Render for OpenPortsPage {
             .cloned()
             .collect();
 
-        // Build segmented machine filter tabs (`All Machines (N)`, `Local Machine (M)`, ...)
-        let is_all_active = active_filter.is_none();
-        let mut filter_tabs = Vec::with_capacity(machines.len() + 1);
-        filter_tabs.push(
-            div()
-                .id("port-tab-all")
-                .px_3()
-                .py_1()
-                .rounded(DesignTokens::RADIUS_SM)
-                .cursor_pointer()
-                .when(is_all_active, |d| {
-                    d.bg(pal.card).shadow_xs().text_color(pal.on_surface)
-                })
-                .when(!is_all_active, |d| {
-                    d.text_color(pal.on_surface_variant)
-                        .hover(move |s| s.text_color(pal.on_surface))
-                })
-                .text_xs()
-                .font_weight(gpui::FontWeight::MEDIUM)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.machine_filter = None;
-                    cx.notify();
-                }))
-                .child(format!("All Machines ({})", total_ports))
-                .into_any_element(),
-        );
-
-        for m in &machines {
-            let mid = m.id.clone();
-            let count = all_ports.iter().filter(|p| p.machine_id == mid).count();
-            let is_sel = active_filter.as_deref() == Some(mid.as_str());
-            filter_tabs.push(
-                div()
-                    .id(SharedString::from(format!("port-tab-{}", mid)))
-                    .px_3()
-                    .py_1()
-                    .rounded(DesignTokens::RADIUS_SM)
-                    .cursor_pointer()
-                    .when(is_sel, |d| {
-                        d.bg(pal.card).shadow_xs().text_color(pal.on_surface)
-                    })
-                    .when(!is_sel, |d| {
-                        d.text_color(pal.on_surface_variant)
-                            .hover(move |s| s.text_color(pal.on_surface))
-                    })
-                    .text_xs()
-                    .font_weight(gpui::FontWeight::MEDIUM)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.machine_filter = Some(mid.clone());
-                        cx.notify();
-                    }))
-                    .child(format!("{} ({})", m.name, count))
-                    .into_any_element(),
-            );
-        }
-
-        // Group filtered ports per machine
+        // Build section for the selected machine only
         let mut machine_sections = Vec::new();
-        for m in &machines {
-            if let Some(ref f_mid) = active_filter {
-                if &m.id != f_mid {
-                    continue;
-                }
-            }
-            let m_ports: Vec<_> = filtered_ports
-                .iter()
-                .filter(|p| p.machine_id == m.id)
-                .cloned()
-                .collect();
-            if m_ports.is_empty() && active_filter.is_none() && m.is_local() == false {
-                continue;
-            }
-            if m_ports.is_empty() {
-                continue;
-            }
+        if let Some(m) = selected_machine.as_ref() {
+            let m_ports = filtered_ports.clone();
+            if !m_ports.is_empty() {
 
             let is_local = m.is_local();
             let host_meta = if is_local {
@@ -250,6 +181,7 @@ impl Render for OpenPortsPage {
                                 let mid_id = entry.machine_id.clone();
 
                                 div()
+                                    .id(SharedString::from(format!("port-row-{}-{}", mid_id, idx)))
                                     .w_full()
                                     .px_6()
                                     .py_4()
@@ -453,7 +385,18 @@ impl Render for OpenPortsPage {
                     )
                     .into_any_element(),
             );
+            }
         }
+
+        let summary_text = if query.is_empty() {
+            format!(
+                "{} listening {}",
+                total_ports,
+                if total_ports == 1 { "port" } else { "ports" }
+            )
+        } else {
+            format!("{} of {} listening ports", filtered_ports.len(), total_ports)
+        };
 
         div()
             .id("open-ports-scroll")
@@ -462,7 +405,7 @@ impl Render for OpenPortsPage {
             .p(DesignTokens::PAGE_PADDING)
             .child(
                 page_container()
-                    // Machine Filter Tabs & Search Bar
+                    // Summary & Search Bar
                     .child(
                         div()
                             .w_full()
@@ -472,15 +415,9 @@ impl Render for OpenPortsPage {
                             .gap_4()
                             .child(
                                 div()
-                                    .p_0p5()
-                                    .rounded(DesignTokens::RADIUS_MD)
-                                    .bg(pal.surface_low)
-                                    .border_1()
-                                    .border_color(pal.outline_variant)
-                                    .flex()
-                                    .items_center()
-                                    .gap_0p5()
-                                    .children(filter_tabs),
+                                    .text_xs()
+                                    .text_color(pal.on_surface_variant)
+                                    .child(summary_text),
                             )
                             .child(
                                 div()

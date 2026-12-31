@@ -96,8 +96,8 @@ impl CommandCenterModal {
             PaletteItem {
                 category: "Navigation",
                 icon: IconName::Network,
-                title: "Open Ports".to_string(),
-                subtitle: "Listening TCP & UDP ports across machines".to_string(),
+                title: "Ports".to_string(),
+                subtitle: "Listening TCP & UDP ports on selected machine".to_string(),
                 mono_subtitle: false,
                 target: PaletteTarget::Route(AppRoute::OpenPorts),
             },

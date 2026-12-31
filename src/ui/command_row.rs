@@ -57,6 +57,7 @@ pub fn command_row(
         // Main row
         .child(
             div()
+                .id(SharedString::from(format!("{}-row-{}", id_prefix, idx)))
                 .w_full()
                 .px_6()
                 .py_4()
