@@ -1,7 +1,7 @@
 use crate::app::AppStore;
 use crate::entities::{ShortcutAction, ThemePreference};
 use crate::shared::assets::APP_ICON_PATH;
-use crate::shared::theme::DesignTokens;
+use crate::shared::theme::{DesignTokens, studio_palette};
 use crate::ui::{AppButton, AppInput, AppToggle, mono_text, open_confirm_dialog, surface_card};
 use gpui::{
     App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement,
@@ -9,11 +9,11 @@ use gpui::{
     prelude::FluentBuilder as _, px,
 };
 use gpui_kit::assets::IconName;
-use gpui_kit::component::Sizable;
 use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::theme::ActiveTheme;
+use gpui_kit::component::{Icon, Sizable};
 
 const SECTION_KEYWORDS: [(SettingsSection, &str); 6] = [
     (
@@ -168,16 +168,26 @@ impl SettingsPage {
         section: SettingsSection,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let pal = studio_palette(cx);
+        let is_active = self.active_section == section;
         div()
             .id(id)
             .debug_selector(move || id.to_string())
             .px_2p5()
             .py_1p5()
+            .rounded(DesignTokens::RADIUS_MD)
             .cursor_pointer()
-            .text_xs()
-            .font_weight(gpui::FontWeight::MEDIUM)
-            .text_color(cx.theme().muted_foreground)
-            .hover(|s| s.text_color(cx.theme().foreground))
+            .when(is_active, |d| {
+                d.bg(pal.surface_lowest)
+                    .shadow_xs()
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(pal.on_surface)
+            })
+            .when(!is_active, |d| {
+                d.text_color(pal.on_surface_variant)
+                    .hover(move |s| s.bg(pal.surface_low).text_color(pal.on_surface))
+            })
+            .text_size(px(13.0))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.active_section = section;
                 if section == SettingsSection::All {
@@ -196,7 +206,7 @@ impl SettingsPage {
                         query.clear();
                     }
 
-                    // Child 0 is the "Settings" header; visible section cards start at index 1.
+                    // Child 0 is the first visible section card (or header spacer)
                     let mut child_ix = 1usize;
                     for (sec, kw) in SECTION_KEYWORDS {
                         if query.is_empty() || kw.contains(&query) {
@@ -268,7 +278,15 @@ impl Render for SettingsPage {
                             .flex()
                             .flex_col()
                             .gap_2()
-                            .child(AppInput::new(&self.search_input))
+                            .child(
+                                AppInput::new(&self.search_input)
+                                    .prefix(
+                                        Icon::new(IconName::Search)
+                                            .xsmall()
+                                            .text_color(cx.theme().muted_foreground),
+                                    )
+                                    .cleanable(true),
+                            )
                             .child(
                                 div()
                                     .flex()
@@ -375,19 +393,19 @@ impl Render for SettingsPage {
                                                 "Theme",
                                                 "Use light, dark, or follow your system preference.",
                                                 div()
-                                                    .p_1()
-                                                    .rounded(DesignTokens::RADIUS_LG)
-                                                    .bg(cx.theme().muted)
+                                                    .p_0p5()
+                                                    .rounded(DesignTokens::RADIUS_MD)
+                                                    .bg(studio_palette(cx).surface_low)
                                                     .border_1()
                                                     .border_color(cx.theme().border)
                                                     .flex()
                                                     .items_center()
-                                                    .gap_1()
+                                                    .gap_0p5()
                                                     .children(
                                                         [
                                                             (ThemePreference::Light, IconName::Sun),
                                                             (ThemePreference::Dark, IconName::Moon),
-                                                            (ThemePreference::System, IconName::Cpu),
+                                                            (ThemePreference::System, IconName::Contrast),
                                                         ]
                                                         .into_iter()
                                                         .map(|(pref, ic)| {
@@ -399,7 +417,7 @@ impl Render for SettingsPage {
                                                             .icon(ic)
                                                             .label(pref.label())
                                                             .tooltip(format!("Use {} theme", pref.label()))
-                                                            .xsmall();
+                                                            .sm();
                                                             if settings.theme == pref {
                                                                 btn.primary()
                                                             } else {
@@ -473,8 +491,7 @@ impl Render for SettingsPage {
                                             Some(
                                                 AppButton::new("save-ssh-prefs")
                                                     .outline()
-                                                    .rounded_full()
-                                                    .xsmall()
+                                                    .sm()
                                                     .label("Save")
                                                     .tooltip("Save SSH preferences")
                                                     .on_click(move |_, window, cx| {
@@ -529,8 +546,7 @@ impl Render for SettingsPage {
                                                     .child(
                                                         AppButton::new("browse-ssh-key")
                                                             .outline()
-                                                            .small()
-                                                            .rounded_full()
+                                                            .sm()
                                                             .label("Browse...")
                                                             .tooltip("Browse for SSH private key")
                                                             .on_click(move |_, window, cx| {
@@ -625,8 +641,7 @@ impl Render for SettingsPage {
                                             Some(
                                                 AppButton::new("reset-all-shortcuts")
                                                     .outline()
-                                                    .rounded_full()
-                                                    .xsmall()
+                                                    .sm()
                                                     .label("Reset all")
                                                     .tooltip("Reset all keyboard shortcuts to defaults")
                                                     .on_click(move |_, window, cx| {

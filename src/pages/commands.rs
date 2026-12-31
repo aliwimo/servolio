@@ -1,18 +1,19 @@
 use crate::app::AppStore;
-use crate::entities::CommandScope;
-use crate::shared::theme::DesignTokens;
-use crate::ui::{AppInput, AppButton, command_row, empty_state, page_container, section_header};
-use crate::widgets::command_dialog::open_command_dialog;
+use crate::shared::theme::{DesignTokens, studio_palette};
+use crate::ui::{
+    AppInput, command_row, empty_state, grouped_list_card, page_container, section_header,
+};
 use gpui::{
     AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled,
-    Window, div, prelude::FluentBuilder as _,
+    Window, div, prelude::FluentBuilder as _, px,
 };
 use gpui_kit::assets::IconName;
-use gpui_kit::component::Sizable;
-use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::{Icon, Sizable};
 
+/// Machine Commands Page (`servolio_commands`) showing `Saved Commands` and `Built-in Commands`
+/// in unified pure-white grouped list cards with per-command inline expandable terminals.
 pub struct CommandsPage {
     store: Entity<AppStore>,
     search_input: Entity<InputState>,
@@ -31,6 +32,7 @@ impl CommandsPage {
 
 impl Render for CommandsPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let pal = studio_palette(cx);
         let query = self.search_input.read(cx).value().trim().to_lowercase();
         let state = self.store.read(cx);
         let machine_id = state.selected_machine_id.clone();
@@ -55,9 +57,6 @@ impl Render for CommandsPage {
             .filter(|c| matches_query(c))
             .collect();
 
-        let store_add = self.store.clone();
-        let mid_add = machine_id.clone();
-
         div()
             .id("commands-page-scroll")
             .size_full()
@@ -65,44 +64,27 @@ impl Render for CommandsPage {
             .p(DesignTokens::PAGE_PADDING)
             .child(
                 page_container()
-                    // Saved commands section
+                    .gap(DesignTokens::GAP_XL)
+                    // Saved Commands section
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             .gap(DesignTokens::GAP_SM)
                             .child(section_header(
-                                "SAVED COMMANDS",
+                                "Saved Commands",
                                 Some(cmds.len()),
                                 Some(
                                     div()
-                                        .flex()
-                                        .items_center()
-                                        .gap_2()
+                                        .w(px(240.0))
                                         .child(
-                                            div()
-                                                .w(DesignTokens::SIDEBAR_WIDTH)
-                                                .child(AppInput::new(&self.search_input)),
-                                        )
-                                        .child(
-                                            AppButton::new("add-command-btn")
-                                                .primary()
-                                                .small()
-                                                .icon(IconName::Plus)
-                                                .label("Add Command")
-                                                .tooltip("Create a new command")
-                                                .on_click(move |_, window, cx| {
-                                                    open_command_dialog(
-                                                        store_add.clone(),
-                                                        None,
-                                                        CommandScope::Machine,
-                                                        Some(mid_add.clone()),
-                                                        None,
-                                                        None,
-                                                        window,
-                                                        cx,
-                                                    );
-                                                }),
+                                            AppInput::new(&self.search_input)
+                                                .prefix(
+                                                    Icon::new(IconName::Search)
+                                                        .xsmall()
+                                                        .text_color(pal.on_surface_variant),
+                                                )
+                                                .cleanable(true),
                                         )
                                         .into_any_element(),
                                 ),
@@ -111,37 +93,45 @@ impl Render for CommandsPage {
                             .when(cmds.is_empty(), |el| {
                                 el.child(empty_state(
                                     "No saved commands",
-                                    "Click 'Add Command' to save a reusable global or machine command.",
+                                    "Click '+ Add Command' in the top bar to save a reusable global or machine command.",
                                     IconName::SquareTerminal,
                                     cx,
                                 ))
                             })
-                            .children(cmds.into_iter().enumerate().map(|(idx, cmd)| {
-                                let latest_exec = state
-                                    .executions
-                                    .iter()
-                                    .find(|e| e.command_id.as_deref() == Some(&cmd.id))
-                                    .cloned();
-                                command_row(
-                                    "scmd",
-                                    idx,
-                                    cmd,
-                                    latest_exec,
-                                    true,
-                                    true,
-                                    self.store.clone(),
-                                    cx,
+                            .when(!cmds.is_empty(), |el| {
+                                el.child(
+                                    grouped_list_card(cx).children(
+                                        cmds.into_iter().enumerate().map(|(idx, cmd)| {
+                                            let latest_exec = state
+                                                .executions
+                                                .iter()
+                                                .find(|e| {
+                                                    e.command_id.as_deref() == Some(&cmd.id)
+                                                })
+                                                .cloned();
+                                            command_row(
+                                                "scmd",
+                                                idx,
+                                                cmd,
+                                                latest_exec,
+                                                true,
+                                                true,
+                                                self.store.clone(),
+                                                cx,
+                                            )
+                                        }),
+                                    ),
                                 )
-                            })),
+                            }),
                     )
-                    // Built-in commands section
+                    // Built-in Commands section
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             .gap(DesignTokens::GAP_SM)
                             .child(section_header(
-                                "BUILT-IN COMMANDS",
+                                "Built-in Commands",
                                 Some(builtins.len()),
                                 None,
                                 cx,
@@ -154,23 +144,31 @@ impl Render for CommandsPage {
                                     cx,
                                 ))
                             })
-                            .children(builtins.into_iter().enumerate().map(|(idx, cmd)| {
-                                let latest_exec = state
-                                    .executions
-                                    .iter()
-                                    .find(|e| e.command_id.as_deref() == Some(&cmd.id))
-                                    .cloned();
-                                command_row(
-                                    "bcmd",
-                                    idx,
-                                    cmd,
-                                    latest_exec,
-                                    false,
-                                    false,
-                                    self.store.clone(),
-                                    cx,
+                            .when(!builtins.is_empty(), |el| {
+                                el.child(
+                                    grouped_list_card(cx).children(
+                                        builtins.into_iter().enumerate().map(|(idx, cmd)| {
+                                            let latest_exec = state
+                                                .executions
+                                                .iter()
+                                                .find(|e| {
+                                                    e.command_id.as_deref() == Some(&cmd.id)
+                                                })
+                                                .cloned();
+                                            command_row(
+                                                "bcmd",
+                                                idx,
+                                                cmd,
+                                                latest_exec,
+                                                false,
+                                                false,
+                                                self.store.clone(),
+                                                cx,
+                                            )
+                                        }),
+                                    ),
                                 )
-                            })),
+                            }),
                     ),
             )
     }

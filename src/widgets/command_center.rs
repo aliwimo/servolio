@@ -87,6 +87,22 @@ impl CommandCenterModal {
             },
             PaletteItem {
                 category: "Navigation",
+                icon: IconName::Activity,
+                title: "Processes".to_string(),
+                subtitle: "Active & historical command executions".to_string(),
+                mono_subtitle: false,
+                target: PaletteTarget::Route(AppRoute::Processes),
+            },
+            PaletteItem {
+                category: "Navigation",
+                icon: IconName::Network,
+                title: "Open Ports".to_string(),
+                subtitle: "Listening TCP & UDP ports across machines".to_string(),
+                mono_subtitle: false,
+                target: PaletteTarget::Route(AppRoute::OpenPorts),
+            },
+            PaletteItem {
+                category: "Navigation",
                 icon: IconName::Settings,
                 title: "Settings".to_string(),
                 subtitle: "Themes, SSH, shortcuts, storage".to_string(),

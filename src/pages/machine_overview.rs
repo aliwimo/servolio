@@ -1,14 +1,17 @@
 use crate::app::{AppRoute, AppStore};
-use crate::shared::theme::DesignTokens;
-use crate::ui::{AppButton, empty_state, page_container, project_card, section_header, surface_card};
+use crate::shared::theme::{DesignTokens, studio_palette};
+use crate::ui::{
+    AppButton, empty_state, grouped_list_card, mono_text, page_container, project_card,
+    section_header,
+};
+use crate::widgets::project_dialog::open_project_dialog;
 use gpui::{
-    App, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled, Window,
-    div, prelude::FluentBuilder as _, px,
+    App, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px, relative,
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::theme::ActiveTheme;
 use gpui_kit::component::{Icon, Sizable};
 
 pub struct MachineOverviewPage {
@@ -20,20 +23,24 @@ impl MachineOverviewPage {
         Self { store }
     }
 
-    fn metric_card(
+    fn spec_cell(
         label: &'static str,
         value: String,
-        sub: Option<String>,
         icon: IconName,
+        with_left_border: bool,
         cx: &App,
     ) -> impl IntoElement {
-        surface_card(cx)
-            .w_full()
+        let pal = studio_palette(cx);
+        div()
+            .flex_1()
             .min_w_0()
-            .h(px(92.0))
+            .p_4()
+            .when(with_left_border, |d| {
+                d.border_l_1().border_color(pal.outline_variant)
+            })
             .flex()
             .flex_col()
-            .justify_between()
+            .gap_1()
             .child(
                 div()
                     .flex()
@@ -43,59 +50,106 @@ impl MachineOverviewPage {
                     .child(
                         div()
                             .text_xs()
-                            .font_weight(gpui::FontWeight::MEDIUM)
-                            .text_color(cx.theme().muted_foreground)
-                            .truncate()
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(pal.on_surface_variant)
+                            .child(label),
+                    )
+                    .child(Icon::new(icon).small().text_color(pal.on_surface_variant)),
+            )
+            .child(
+                div()
+                    .text_size(px(15.0))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(pal.on_surface)
+                    .truncate()
+                    .child(value),
+            )
+    }
+
+    fn usage_bar_cell(
+        label: &'static str,
+        pct: u32,
+        pct_highlight: bool,
+        detail: String,
+        with_left_border: bool,
+        cx: &App,
+    ) -> impl IntoElement {
+        let pal = studio_palette(cx);
+        let clamped = pct.min(100);
+        let ratio = clamped as f32 / 100.0;
+        let pct_color = if pct_highlight {
+            pal.primary
+        } else {
+            pal.on_surface
+        };
+
+        div()
+            .flex_1()
+            .min_w_0()
+            .p_4()
+            .when(with_left_border, |d| {
+                d.border_l_1().border_color(pal.outline_variant)
+            })
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(pal.on_surface_variant)
                             .child(label),
                     )
                     .child(
-                        div()
-                            .flex_shrink_0()
-                            .size(DesignTokens::CONTROL_HEIGHT_SM)
-                            .rounded(DesignTokens::RADIUS_SM)
-                            .bg(cx.theme().muted)
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(
-                                Icon::new(icon)
-                                    .xsmall()
-                                    .text_color(cx.theme().muted_foreground),
-                            ),
+                        mono_text(format!("{}%", clamped), cx)
+                            .text_xs()
+                            .text_color(pct_color),
                     ),
             )
             .child(
                 div()
                     .w_full()
-                    .min_w_0()
-                    .flex()
-                    .items_baseline()
-                    .gap_1p5()
+                    .h(px(8.0))
+                    .rounded_full()
+                    .bg(pal.surface_container)
                     .overflow_hidden()
                     .child(
                         div()
-                            .text_base()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(cx.theme().foreground)
-                            .truncate()
-                            .child(value),
-                    )
-                    .when_some(sub, |el, s| {
-                        el.child(
-                            div()
-                                .flex_shrink_0()
-                                .text_xs()
-                                .font_family(cx.theme().mono_font_family.clone())
-                                .text_color(cx.theme().muted_foreground)
-                                .child(s),
-                        )
-                    }),
+                            .h_full()
+                            .w(relative(ratio))
+                            .rounded_full()
+                            .bg(pal.primary),
+                    ),
             )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(pal.on_surface_variant)
+                    .truncate()
+                    .child(detail),
+            )
+    }
+
+    fn format_rate(bytes_per_sec: u64) -> String {
+        if bytes_per_sec >= 1024 * 1024 {
+            format!("{:.1} MB/s", bytes_per_sec as f64 / (1024.0 * 1024.0))
+        } else if bytes_per_sec >= 1024 {
+            format!("{:.1} KB/s", bytes_per_sec as f64 / 1024.0)
+        } else {
+            format!("{} B/s", bytes_per_sec)
+        }
     }
 }
 
 impl Render for MachineOverviewPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let pal = studio_palette(cx);
         let state = self.store.read(cx);
         let Some(machine) = state.selected_machine().cloned() else {
             return div()
@@ -116,22 +170,22 @@ impl Render for MachineOverviewPage {
             .cloned()
             .collect();
         let app_count = apps.len();
-
-        let store_cmds = self.store.clone();
-        let store_projs = self.store.clone();
-        let store_all_projs = self.store.clone();
+        let port_count = state
+            .open_ports
+            .iter()
+            .filter(|p| p.machine_id == machine.id)
+            .count();
 
         let hostname = machine
             .metrics
             .as_ref()
             .map(|m| m.hostname.clone())
             .unwrap_or_else(|| machine.host.clone());
-        let os_val = machine
+        let os_arch = machine
             .metrics
             .as_ref()
-            .map(|m| m.os.clone())
+            .map(|m| format!("{} · {}", m.os, m.arch))
             .unwrap_or_else(|| "—".to_string());
-        let os_sub = machine.metrics.as_ref().map(|m| m.arch.clone());
         let cores_val = machine
             .metrics
             .as_ref()
@@ -143,6 +197,68 @@ impl Render for MachineOverviewPage {
             .map(|m| m.uptime_display.clone())
             .unwrap_or_else(|| "—".to_string());
 
+        // Live telemetry values
+        let (cpu_pct, cpu_detail, mem_pct, mem_detail, disk_pct, disk_detail, rx_txt, tx_txt, net_sub) =
+            if let Some(ref mt) = machine.metrics {
+                let mpct = if mt.total_memory_mb > 0 {
+                    ((mt.used_memory_mb as f64 / mt.total_memory_mb as f64) * 100.0).round() as u32
+                } else {
+                    0
+                };
+                let used_gb = mt.used_memory_mb as f64 / 1024.0;
+                let total_gb = (mt.total_memory_mb as f64 / 1024.0).round() as u64;
+                let cached_gb = mt.cached_memory_mb as f64 / 1024.0;
+                let m_det = if mt.cached_memory_mb > 0 {
+                    format!("{:.1} / {} GB · {:.1} GB cached", used_gb, total_gb, cached_gb)
+                } else if mt.total_memory_mb > 0 {
+                    format!("{:.1} / {} GB", used_gb, total_gb)
+                } else {
+                    "—".to_string()
+                };
+
+                let dpct = if mt.disk_total_gb > 0 {
+                    ((mt.disk_used_gb as f64 / mt.disk_total_gb as f64) * 100.0).round() as u32
+                } else {
+                    0
+                };
+                let d_det = if mt.disk_total_gb > 0 {
+                    format!(
+                        "{} / {} GB · {}",
+                        mt.disk_used_gb, mt.disk_total_gb, mt.disk_fs_label
+                    )
+                } else {
+                    "—".to_string()
+                };
+
+                (
+                    mt.cpu_usage_pct,
+                    format!("Load {} · {} cores", mt.load_avg, mt.cpu_cores),
+                    mpct,
+                    m_det,
+                    dpct,
+                    d_det,
+                    format!("↓ {}", Self::format_rate(mt.net_rx_bytes_per_sec)),
+                    format!("↑ {}", Self::format_rate(mt.net_tx_bytes_per_sec)),
+                    format!("{} · {}", mt.net_iface, mt.net_ip),
+                )
+            } else {
+                (
+                    0,
+                    "Offline".to_string(),
+                    0,
+                    "Offline".to_string(),
+                    0,
+                    "Offline".to_string(),
+                    "↓ 0 B/s".to_string(),
+                    "↑ 0 B/s".to_string(),
+                    machine.display_target(),
+                )
+            };
+
+        let store_ports = self.store.clone();
+        let store_add_proj = self.store.clone();
+        let store_all_projs = self.store.clone();
+
         div()
             .id("machine-overview-scroll")
             .size_full()
@@ -150,95 +266,257 @@ impl Render for MachineOverviewPage {
             .p(DesignTokens::PAGE_PADDING)
             .child(
                 page_container()
-                    // 4-column unified metrics grid
+                    .gap(DesignTokens::GAP_XL)
+                    // 1. Machine Telemetry Strip (Grouped 4-column card with vertical hairlines)
                     .child(
-                        div()
-                            .w_full()
-                            .grid()
-                            .grid_cols(4)
-                            .gap(DesignTokens::GAP_MD)
-                            .child(Self::metric_card(
-                                "Hostname",
-                                hostname,
-                                None,
-                                IconName::HardDrive,
-                                cx,
-                            ))
-                            .child(Self::metric_card(
-                                "Operating System",
-                                os_val,
-                                os_sub,
-                                IconName::WindowMaximize,
-                                cx,
-                            ))
-                            .child(Self::metric_card(
-                                "CPU",
-                                cores_val,
-                                None,
-                                IconName::Cpu,
-                                cx,
-                            ))
-                            .child(Self::metric_card(
-                                "Uptime",
-                                uptime_val,
-                                None,
-                                IconName::LoaderCircle,
-                                cx,
-                            )),
+                        grouped_list_card(cx).child(
+                            div()
+                                .w_full()
+                                .flex()
+                                .flex_row()
+                                .child(Self::spec_cell(
+                                    "HOSTNAME",
+                                    hostname,
+                                    IconName::Server,
+                                    false,
+                                    cx,
+                                ))
+                                .child(Self::spec_cell(
+                                    "OPERATING SYSTEM",
+                                    os_arch,
+                                    if machine.is_local() {
+                                        IconName::Laptop
+                                    } else {
+                                        IconName::Server
+                                    },
+                                    true,
+                                    cx,
+                                ))
+                                .child(Self::spec_cell(
+                                    "CPU",
+                                    cores_val,
+                                    IconName::Cpu,
+                                    true,
+                                    cx,
+                                ))
+                                .child(Self::spec_cell(
+                                    "UPTIME",
+                                    uptime_val,
+                                    IconName::Clock,
+                                    true,
+                                    cx,
+                                )),
+                        ),
                     )
-                    // Quick actions bar
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                AppButton::new("mo-run-cmd")
-                                    .outline()
-                                    .small()
-                                    .icon(IconName::SquareTerminal)
-                                    .label("Run Command")
-                                    .tooltip("Open commands for this machine")
-                                    .on_click(move |_, _, cx| {
-                                        store_cmds.update(cx, |s, cx| {
-                                            s.navigate(AppRoute::Commands, cx);
-                                        });
-                                    }),
-                            )
-                            .child(
-                                AppButton::new("mo-browse-projs")
-                                    .outline()
-                                    .small()
-                                    .icon(IconName::Frame)
-                                    .label(format!("Browse Projects ({})", app_count))
-                                    .tooltip("Browse all projects on this machine")
-                                    .on_click(move |_, _, cx| {
-                                        store_projs.update(cx, |s, cx| {
-                                            s.navigate(AppRoute::Projects, cx);
-                                        });
-                                    }),
-                            ),
-                    )
-                    // Recent projects grid
+                    // 2. Live System Monitoring Strip (`Live · 2s` + `N open ports →`)
                     .child(
                         div()
                             .flex()
                             .flex_col()
-                            .gap(DesignTokens::GAP_SM)
+                            .gap(DesignTokens::GAP_MD)
+                            .child(
+                                div()
+                                    .px_1()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_3()
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(
+                                                div()
+                                                    .text_size(px(15.0))
+                                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                                    .text_color(pal.on_surface)
+                                                    .child("System Monitoring"),
+                                            )
+                                            .child(
+                                                div()
+                                                    .px_2p5()
+                                                    .py(px(2.0))
+                                                    .rounded(DesignTokens::RADIUS_PILL)
+                                                    .bg(pal.success_container)
+                                                    .text_color(pal.on_success_container)
+                                                    .flex()
+                                                    .items_center()
+                                                    .gap_1p5()
+                                                    .text_xs()
+                                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                                    .child(
+                                                        div()
+                                                            .size(px(6.0))
+                                                            .rounded_full()
+                                                            .bg(pal.success),
+                                                    )
+                                                    .child("Live · 2s"),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .id("mo-open-ports-link")
+                                            .cursor_pointer()
+                                            .text_size(px(13.0))
+                                            .font_weight(gpui::FontWeight::MEDIUM)
+                                            .text_color(pal.primary)
+                                            .hover(|s| s.opacity(0.8))
+                                            .on_click(move |_, _, cx| {
+                                                store_ports.update(cx, |s, cx| {
+                                                    s.navigate(AppRoute::OpenPorts, cx);
+                                                });
+                                            })
+                                            .child(format!(
+                                                "{} open port{} →",
+                                                port_count,
+                                                if port_count == 1 { "" } else { "s" }
+                                            )),
+                                    ),
+                            )
+                            .child(
+                                grouped_list_card(cx).child(
+                                    div()
+                                        .w_full()
+                                        .flex()
+                                        .flex_row()
+                                        .child(Self::usage_bar_cell(
+                                            "CPU USAGE",
+                                            cpu_pct,
+                                            true,
+                                            cpu_detail,
+                                            false,
+                                            cx,
+                                        ))
+                                        .child(Self::usage_bar_cell(
+                                            "MEMORY (RAM)",
+                                            mem_pct,
+                                            true,
+                                            mem_detail,
+                                            true,
+                                            cx,
+                                        ))
+                                        .child(Self::usage_bar_cell(
+                                            "DISK STORAGE",
+                                            disk_pct,
+                                            false,
+                                            disk_detail,
+                                            true,
+                                            cx,
+                                        ))
+                                        // Network I/O cell
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .p_4()
+                                                .border_l_1()
+                                                .border_color(pal.outline_variant)
+                                                .flex()
+                                                .flex_col()
+                                                .gap_2()
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .gap_2()
+                                                        .child(
+                                                            div()
+                                                                .text_xs()
+                                                                .font_weight(
+                                                                    gpui::FontWeight::SEMIBOLD,
+                                                                )
+                                                                .text_color(pal.on_surface_variant)
+                                                                .child("NETWORK I/O"),
+                                                        )
+                                                        .child(
+                                                            Icon::new(IconName::ArrowUpDown)
+                                                                .small()
+                                                                .text_color(pal.primary),
+                                                        ),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .items_baseline()
+                                                        .gap_1p5()
+                                                        .child(
+                                                            mono_text(rx_txt, cx)
+                                                                .text_xs()
+                                                                .font_weight(
+                                                                    gpui::FontWeight::MEDIUM,
+                                                                )
+                                                                .text_color(pal.on_surface),
+                                                        )
+                                                        .child(
+                                                            div()
+                                                                .text_xs()
+                                                                .text_color(pal.on_surface_variant)
+                                                                .child("·"),
+                                                        )
+                                                        .child(
+                                                            mono_text(tx_txt, cx)
+                                                                .text_xs()
+                                                                .font_weight(
+                                                                    gpui::FontWeight::MEDIUM,
+                                                                )
+                                                                .text_color(pal.on_surface),
+                                                        ),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .text_color(pal.on_surface_variant)
+                                                        .truncate()
+                                                        .child(net_sub),
+                                                ),
+                                        ),
+                                ),
+                            ),
+                    )
+                    // 3. Projects section (2-column grid matching Stitch)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(DesignTokens::GAP_MD)
                             .child(section_header(
-                                "RECENT PROJECTS",
+                                "Projects",
                                 Some(app_count),
                                 Some(
-                                    AppButton::new("mo-view-all-projs")
-                                        .ghost()
-                                        .xsmall()
-                                        .label("View All →")
-                                        .tooltip("View all projects on this machine")
-                                        .on_click(move |_, _, cx| {
-                                            store_all_projs.update(cx, |s, cx| {
-                                                s.navigate(AppRoute::Projects, cx);
-                                            });
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .when(app_count > 6, |d| {
+                                            d.child(
+                                                AppButton::new("mo-view-all-projs")
+                                                    .ghost()
+                                                    .sm()
+                                                    .label("Browse All →")
+                                                    .on_click(move |_, _, cx| {
+                                                        store_all_projs.update(cx, |s, cx| {
+                                                            s.navigate(AppRoute::Projects, cx);
+                                                        });
+                                                    }),
+                                            )
                                         })
+                                        .child(
+                                            AppButton::new("mo-add-proj-btn")
+                                                .outline()
+                                                .sm()
+                                                .icon(IconName::Plus)
+                                                .label("Add Project")
+                                                .on_click(move |_, window, cx| {
+                                                    open_project_dialog(
+                                                        store_add_proj.clone(),
+                                                        None,
+                                                        window,
+                                                        cx,
+                                                    );
+                                                }),
+                                        )
                                         .into_any_element(),
                                 ),
                                 cx,
@@ -246,7 +524,7 @@ impl Render for MachineOverviewPage {
                             .when(apps.is_empty(), |el| {
                                 el.child(empty_state(
                                     "No projects on this machine",
-                                    "Open Projects to add or discover applications.",
+                                    "Click 'Add Project' above to register or discover a project directory.",
                                     IconName::Folder,
                                     cx,
                                 ))
@@ -256,7 +534,7 @@ impl Render for MachineOverviewPage {
                                     div()
                                         .w_full()
                                         .grid()
-                                        .grid_cols(3)
+                                        .grid_cols(2)
                                         .gap(DesignTokens::GAP_MD)
                                         .children(apps.iter().take(6).enumerate().map(
                                             |(idx, app)| {

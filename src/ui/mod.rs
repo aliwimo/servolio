@@ -13,7 +13,9 @@ pub mod toggle;
 
 pub use badge::{execution_status_badge, machine_status_badge, scope_badge, stack_badge};
 pub use button::AppButton;
-pub use card::{command_pill, page_container, page_header, section_header, subtle_pill, surface_card};
+pub use card::{
+    grouped_list_card, numeric_badge, page_container, section_header, subtle_pill, surface_card,
+};
 pub use command_row::command_row;
 pub use confirm_dialog::open_confirm_dialog;
 #[allow(unused_imports)]

@@ -36,7 +36,7 @@ fn main() {
                 disabled: false,
             }]);
 
-            let bounds = Bounds::centered(None, size(px(1200.0), px(780.0)), cx);
+            let bounds = Bounds::centered(None, size(px(1280.0), px(860.0)), cx);
 
             cx.open_window(
                 WindowOptions {

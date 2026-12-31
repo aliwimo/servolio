@@ -1,1 +1,7 @@
-commands: []
+commands:
+- name: Cargo Check
+  shell: cargo check
+  require_confirmation: false
+- name: Cargo Test
+  shell: cargo test
+  require_confirmation: false

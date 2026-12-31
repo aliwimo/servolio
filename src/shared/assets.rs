@@ -8,7 +8,40 @@ const APP_ICON_128: &[u8] = include_bytes!("../assets/icon/128-icon.png");
 #[cfg(target_os = "macos")]
 const APP_ICON_512: &[u8] = include_bytes!("../assets/icon/512-icon.png");
 
-gpui_kit::assets::icon_assets!(ExtraIcons, [Activity, Command, Laptop, Server, Trash]);
+gpui_kit::assets::icon_assets!(
+    ExtraIcons,
+    [
+        Activity,
+        ArrowLeft,
+        ArrowLeftRight,
+        ArrowRight,
+        ArrowUpDown,
+        ChevronDown,
+        ChevronUp,
+        CircleCheck,
+        CirclePlay,
+        CircleStop,
+        Clock,
+        Close,
+        Code,
+        Command,
+        Contrast,
+        Copy,
+        ExternalLink,
+        Laptop,
+        Network,
+        Play,
+        Plus,
+        RefreshCw,
+        RotateCcw,
+        Server,
+        Square,
+        SquareStop,
+        Terminal,
+        Trash,
+        Zap,
+    ]
+);
 
 /// Combines Servolio's embedded app icons with `gpui_kit::assets::Assets` and `ExtraIcons`.
 pub struct AppAssets;
@@ -45,16 +78,37 @@ mod tests {
     fn test_sidebar_and_header_icons_exist_in_assets() {
         for icon in [
             IconName::Activity,
+            IconName::ArrowLeft,
+            IconName::ArrowLeftRight,
+            IconName::ArrowRight,
+            IconName::ArrowUpDown,
+            IconName::ChevronDown,
+            IconName::ChevronUp,
+            IconName::CircleCheck,
+            IconName::CirclePlay,
+            IconName::Clock,
+            IconName::Close,
+            IconName::Code,
             IconName::Command,
+            IconName::Contrast,
+            IconName::Copy,
+            IconName::ExternalLink,
             IconName::Laptop,
+            IconName::Network,
+            IconName::Play,
+            IconName::Plus,
+            IconName::RefreshCw,
+            IconName::RotateCcw,
             IconName::Server,
             IconName::LayoutDashboard,
             IconName::Folder,
             IconName::FolderOpen,
+            IconName::Square,
             IconName::SquareTerminal,
             IconName::Settings,
             IconName::Search,
             IconName::Trash,
+            IconName::Zap,
         ] {
             let path = icon.path();
             assert!(

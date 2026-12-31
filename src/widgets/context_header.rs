@@ -1,21 +1,25 @@
 use crate::app::{AppRoute, AppStore};
-use crate::entities::MachineStatus;
-use crate::shared::theme::DesignTokens;
-use crate::ui::{AppButton, execution_status_badge, machine_status_badge, mono_text};
+use crate::entities::{CommandScope, MachineStatus};
+use crate::shared::theme::{DesignTokens, studio_palette};
+use crate::ui::{AppButton, machine_status_badge, mono_text, stack_badge};
+use crate::widgets::{
+    command_dialog::open_command_dialog, machine_dialog::open_machine_dialog,
+    project_dialog::open_project_dialog, yaml_editor_dialog::open_yaml_editor_dialog,
+};
 use gpui::{
     Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::ButtonVariants;
-use gpui_kit::component::theme::ActiveTheme;
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{Disableable, Icon, Sizable};
 
-/// Compact contextual header at the top of the main content pane.
-/// Ensures the user always knows:
+/// Route-aware Top Bar (`56px`, `px-32px`, `border-b`) matching Servolio Studio Stitch headers
+/// while ensuring the user always knows:
 /// - Which machine is selected (and its connection status / SSH target)
-/// - Which application or working directory is active
-/// - Whether an operation is running, completed, or failed
+/// - Which application or directory is active
+/// - Where a command will run & whether operations are running
 pub struct ContextHeader {
     store: Entity<AppStore>,
 }
@@ -28,288 +32,335 @@ impl ContextHeader {
 
 impl Render for ContextHeader {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let pal = studio_palette(cx);
         let state = self.store.read(cx);
         let route = state.route.clone();
+        let machines = state.machines.clone();
+        let total_machines = machines.len();
+        let online_machines = machines.iter().filter(|m| m.status.is_online()).count();
         let selected_machine = state.selected_machine().cloned();
         let selected_app = state.selected_application().cloned();
         let working_dir = state.active_working_dir();
         let running_count = state.running_executions().len();
-        let latest_exec = state.executions.first().cloned();
+        let ports_scanned_at = state.ports_scanned_at;
+        let ports_scanning = state.ports_scanning;
 
-        let is_machine_route = matches!(
-            route,
-            AppRoute::MachineOverview
-                | AppRoute::Commands
-                | AppRoute::Projects
-                | AppRoute::ProjectDetail(_)
-        );
+        let display_dir = selected_app
+            .as_ref()
+            .map(|a| a.display_path())
+            .unwrap_or_else(|| {
+                if let Some(home) = dirs::home_dir() {
+                    let h = home.to_string_lossy();
+                    if working_dir == h.as_ref() {
+                        return "~".to_string();
+                    }
+                    if let Some(rest) = working_dir.strip_prefix(h.as_ref()) {
+                        if rest.starts_with('/') {
+                            return format!("~{}", rest);
+                        }
+                    }
+                }
+                working_dir.clone()
+            });
 
-        let store_machine = self.store.clone();
-        let store_section = self.store.clone();
+        let target_pill_text = selected_machine
+            .as_ref()
+            .map(|m| {
+                let target = if m.is_local() {
+                    "local".to_string()
+                } else {
+                    m.display_target()
+                };
+                format!("{} : {}", target, display_dir)
+            })
+            .unwrap_or_else(|| "local : ~".to_string());
+
+        let store_add_m = self.store.clone();
+        let store_run_cmd = self.store.clone();
         let store_conn = self.store.clone();
-        let store_procs = self.store.clone();
-        let store_term = self.store.clone();
+        let store_back = self.store.clone();
+        let store_yaml = self.store.clone();
+        let store_add_pcmd = self.store.clone();
+        let store_add_mcmd = self.store.clone();
+        let store_add_proj = self.store.clone();
+        let store_refresh_ports = self.store.clone();
+        let store_clear_hist = self.store.clone();
+        let store_save_settings = self.store.clone();
+        let store_running_pill = self.store.clone();
+        let store_proj_edit = self.store.clone();
+        let store_proj_del = self.store.clone();
 
         div()
             .w_full()
             .h(DesignTokens::HEADER_HEIGHT)
             .px(DesignTokens::PAGE_PADDING)
-            .bg(cx.theme().background)
+            .bg(pal.surface)
             .border_b_1()
-            .border_color(cx.theme().border)
+            .border_color(pal.outline_variant)
+            .flex_shrink_0()
             .flex()
             .items_center()
             .justify_between()
             .gap(DesignTokens::GAP_MD)
-            // Left: Context breadcrumb (Machine / Section / Active Project + Working Dir)
+            // Left: Route-specific heading & context badge
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .flex()
                     .items_center()
-                    .gap_1p5()
-                    .when(!is_machine_route, |el| {
-                        let (icon, title, subtitle) = match route {
-                            AppRoute::Overview => (
-                                IconName::LayoutDashboard,
-                                "Overview",
-                                "All machines & active operations",
-                            ),
-                            AppRoute::Processes => (
-                                IconName::Activity,
-                                "Processes",
-                                "Command executions across all machines",
-                            ),
-                            AppRoute::Settings => (
-                                IconName::Settings,
-                                "Settings",
-                                "Appearance, SSH defaults, shortcuts & storage",
-                            ),
-                            _ => (IconName::LayoutDashboard, "Servolio", ""),
-                        };
-                        el.child(
-                            Icon::new(icon)
-                                .xsmall()
-                                .text_color(cx.theme().muted_foreground),
-                        )
-                        .child(
-                            div()
-                                .text_sm()
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(cx.theme().foreground)
-                                .child(title),
-                        )
-                        .when(!subtitle.is_empty(), |d| {
-                            d.child(
-                                div()
-                                    .text_xs()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child("·"),
-                            )
+                    .gap_2p5()
+                    .map(|left| match &route {
+                        AppRoute::Overview => left
                             .child(
                                 div()
-                                    .text_xs()
-                                    .text_color(cx.theme().muted_foreground)
+                                    .text_size(px(20.0))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(pal.on_surface)
+                                    .child("Overview"),
+                            )
+                            .child(div().text_color(pal.outline_variant).child("/"))
+                            .child(
+                                div()
+                                    .text_size(px(13.0))
+                                    .text_color(pal.on_surface_variant)
                                     .truncate()
-                                    .child(subtitle),
-                            )
-                        })
-                    })
-                    .when(is_machine_route, |el| {
-                        el.when_some(selected_machine.as_ref(), |el, machine| {
-                            let m_icon = if machine.is_local() {
-                                IconName::Laptop
-                            } else {
-                                IconName::Server
-                            };
-                            let target = if machine.is_local() {
-                                "local".to_string()
-                            } else {
-                                machine.display_target()
-                            };
-
-                            let section: Option<(&'static str, AppRoute)> = match &route {
-                                AppRoute::MachineOverview => None,
-                                AppRoute::Projects | AppRoute::ProjectDetail(_) => {
-                                    Some(("Projects", AppRoute::Projects))
-                                }
-                                AppRoute::Commands => Some(("Commands", AppRoute::Commands)),
-                                _ => None,
-                            };
-
-                            let display_dir = selected_app
+                                    .child("All machines & active operations"),
+                            ),
+                        AppRoute::MachineOverview => {
+                            let m_name = selected_machine
                                 .as_ref()
-                                .map(|a| a.display_path())
-                                .unwrap_or_else(|| {
-                                    if let Some(home) = dirs::home_dir() {
-                                        let h = home.to_string_lossy();
-                                        if working_dir == h.as_ref() {
-                                            return "~".to_string();
-                                        }
-                                        if let Some(rest) = working_dir.strip_prefix(h.as_ref()) {
-                                            if rest.starts_with('/') {
-                                                return format!("~{}", rest);
-                                            }
-                                        }
-                                    }
-                                    working_dir.clone()
-                                });
-
-                            el.child(
-                                AppButton::new("ctx-crumb-machine")
-                                    .ghost()
-                                    .xsmall()
-                                    .icon(m_icon)
-                                    .label(machine.name.clone())
-                                    .tooltip(format!("Target: {}", target))
-                                    .on_click(move |_, _, cx| {
-                                        store_machine.update(cx, |s, cx| {
-                                            s.navigate(AppRoute::MachineOverview, cx);
-                                        });
-                                    }),
+                                .map(|m| m.name.clone())
+                                .unwrap_or_else(|| "Machine".to_string());
+                            left.child(
+                                div()
+                                    .text_size(px(20.0))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(pal.on_surface)
+                                    .truncate()
+                                    .child(m_name),
                             )
-                            .when_some(section, |d, (sec_label, sec_route)| {
-                                let is_leaf = !matches!(route, AppRoute::ProjectDetail(_));
-                                d.child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(cx.theme().muted_foreground)
-                                        .child("/"),
-                                )
-                                .child(if is_leaf {
-                                    div()
-                                        .px_1p5()
-                                        .text_xs()
-                                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                                        .text_color(cx.theme().foreground)
-                                        .child(sec_label)
-                                        .into_any_element()
-                                } else {
-                                    AppButton::new("ctx-crumb-section")
-                                        .ghost()
-                                        .xsmall()
-                                        .label(sec_label)
-                                        .on_click(move |_, _, cx| {
-                                            store_section.update(cx, |s, cx| {
-                                                s.navigate(sec_route.clone(), cx);
-                                            });
-                                        })
-                                        .into_any_element()
-                                })
-                            })
-                            .when(matches!(route, AppRoute::ProjectDetail(_)), |d| {
-                                d.when_some(selected_app.as_ref(), |d, app| {
-                                    d.child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(cx.theme().muted_foreground)
-                                            .child("/"),
-                                    )
-                                    .child(
-                                        div()
-                                            .px_1p5()
-                                            .text_xs()
-                                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                                            .text_color(cx.theme().foreground)
-                                            .truncate()
-                                            .child(app.name.clone()),
-                                    )
-                                })
-                            })
                             .child(
                                 div()
-                                    .ml_1()
                                     .px_2()
-                                    .py(DesignTokens::PILL_PADDING_Y)
+                                    .py(px(2.0))
                                     .rounded(DesignTokens::RADIUS_SM)
-                                    .bg(cx.theme().muted)
-                                    .border_1()
-                                    .border_color(cx.theme().border)
-                                    .flex()
-                                    .items_center()
-                                    .gap_1p5()
-                                    .min_w_0()
+                                    .bg(pal.surface_container)
                                     .child(
-                                        Icon::new(IconName::FolderOpen)
-                                            .xsmall()
-                                            .text_color(cx.theme().muted_foreground),
-                                    )
-                                    .child(
-                                        mono_text(
-                                            format!("{} : {}", target, display_dir),
-                                            cx,
-                                        )
-                                        .text_xs()
-                                        .text_color(cx.theme().muted_foreground)
-                                        .truncate(),
+                                        mono_text(target_pill_text.clone(), cx)
+                                            .text_xs()
+                                            .text_color(pal.on_surface_variant),
                                     ),
                             )
-                        })
+                        }
+                        AppRoute::Projects => left
+                            .child(
+                                div()
+                                    .text_size(px(20.0))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(pal.on_surface)
+                                    .child("Projects"),
+                            )
+                            .child(
+                                div()
+                                    .px_2()
+                                    .py(px(2.0))
+                                    .rounded(DesignTokens::RADIUS_SM)
+                                    .bg(pal.surface_container)
+                                    .child(
+                                        mono_text(target_pill_text.clone(), cx)
+                                            .text_xs()
+                                            .text_color(pal.on_surface_variant),
+                                    ),
+                            ),
+                        AppRoute::ProjectDetail(_) => {
+                            let app_name = selected_app
+                                .as_ref()
+                                .map(|a| a.name.clone())
+                                .unwrap_or_else(|| "Project".to_string());
+                            let app_path = selected_app
+                                .as_ref()
+                                .map(|a| a.display_path())
+                                .unwrap_or_default();
+                            left.child(
+                                div()
+                                    .id("hdr-back-machine")
+                                    .p_1()
+                                    .rounded(DesignTokens::RADIUS_MD)
+                                    .cursor_pointer()
+                                    .text_color(pal.on_surface_variant)
+                                    .hover(move |s| {
+                                        s.bg(pal.surface_container).text_color(pal.on_surface)
+                                    })
+                                    .on_click(move |_, _, cx| {
+                                        store_back.update(cx, |s, cx| {
+                                            s.navigate(AppRoute::MachineOverview, cx);
+                                        });
+                                    })
+                                    .child(Icon::new(IconName::ArrowLeft).small()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(20.0))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(pal.on_surface)
+                                    .truncate()
+                                    .child(app_name),
+                            )
+                            .when_some(selected_app.as_ref(), |d, app| {
+                                d.child(stack_badge(app.project_type, cx))
+                            })
+                            .child(
+                                mono_text(app_path, cx)
+                                    .text_xs()
+                                    .text_color(pal.on_surface_variant)
+                                    .truncate(),
+                            )
+                        }
+                        AppRoute::Commands => left
+                            .child(
+                                div()
+                                    .text_size(px(20.0))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(pal.on_surface)
+                                    .child("Commands"),
+                            )
+                            .child(
+                                div()
+                                    .px_2()
+                                    .py(px(2.0))
+                                    .rounded(DesignTokens::RADIUS_SM)
+                                    .bg(pal.surface_container)
+                                    .child(
+                                        mono_text(target_pill_text.clone(), cx)
+                                            .text_xs()
+                                            .text_color(pal.on_surface_variant),
+                                    ),
+                            ),
+                        AppRoute::OpenPorts => left
+                            .child(
+                                div()
+                                    .text_size(px(20.0))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(pal.on_surface)
+                                    .child("Open Ports"),
+                            )
+                            .child(div().text_color(pal.outline_variant).child("/"))
+                            .child(
+                                div()
+                                    .text_size(px(13.0))
+                                    .text_color(pal.on_surface_variant)
+                                    .truncate()
+                                    .child("Listening TCP & UDP ports across machines"),
+                            ),
+                        AppRoute::Processes => left
+                            .child(
+                                div()
+                                    .text_size(px(20.0))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(pal.on_surface)
+                                    .child("Processes"),
+                            )
+                            .child(div().text_color(pal.outline_variant).child("/"))
+                            .child(
+                                div()
+                                    .text_size(px(13.0))
+                                    .text_color(pal.on_surface_variant)
+                                    .truncate()
+                                    .child("Command executions across all machines"),
+                            ),
+                        AppRoute::Settings => left
+                            .child(
+                                div()
+                                    .text_size(px(20.0))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(pal.on_surface)
+                                    .child("Settings"),
+                            )
+                            .child(div().text_color(pal.outline_variant).child("/"))
+                            .child(
+                                div()
+                                    .text_size(px(13.0))
+                                    .text_color(pal.on_surface_variant)
+                                    .truncate()
+                                    .child("Appearance, SSH defaults, shortcuts & storage"),
+                            ),
                     }),
             )
-            // Right: Operation status + Machine connection status + Quick Terminal toggle
+            // Right: Live status & primary route action
             .child(
                 div()
                     .flex_shrink_0()
                     .flex()
                     .items_center()
                     .gap_2()
-                    .when(running_count > 0, |el| {
-                        let s_p = store_procs.clone();
-                        el.child(
-                            AppButton::new("ctx-running-ops")
-                                .outline()
-                                .xsmall()
-                                .icon(IconName::Activity)
-                                .label(format!("{} Running", running_count))
-                                .tooltip("View active processes")
-                                .on_click(move |_, _, cx| {
-                                    s_p.update(cx, |s, cx| {
-                                        s.navigate(AppRoute::Processes, cx);
-                                    });
-                                }),
-                        )
-                    })
-                    .when(running_count == 0, |el| {
-                        el.when_some(latest_exec.as_ref(), |el, exec| {
-                            let s_p = store_procs.clone();
+                    // Active running operations indicator across non-Processes routes
+                    .when(
+                        running_count > 0 && !matches!(route, AppRoute::Processes),
+                        |el| {
                             el.child(
                                 div()
-                                    .id("ctx-last-exec")
+                                    .id("hdr-running-pill")
+                                    .px_2p5()
+                                    .py(px(3.0))
+                                    .rounded(DesignTokens::RADIUS_PILL)
+                                    .bg(pal.success_container)
+                                    .text_color(pal.on_success_container)
                                     .cursor_pointer()
                                     .flex()
                                     .items_center()
                                     .gap_1p5()
+                                    .text_xs()
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .on_click(move |_, _, cx| {
-                                        s_p.update(cx, |s, cx| {
+                                        store_running_pill.update(cx, |s, cx| {
                                             s.navigate(AppRoute::Processes, cx);
                                         });
                                     })
-                                    .child(execution_status_badge(exec.status, cx))
-                                    .child(
-                                        mono_text(exec.command_name.clone(), cx)
-                                            .max_w(DesignTokens::LABEL_COLUMN_WIDTH)
-                                            .text_xs()
-                                            .text_color(cx.theme().muted_foreground)
-                                            .truncate(),
-                                    ),
+                                    .child(div().size(px(6.0)).rounded_full().bg(pal.success))
+                                    .child(format!("{} Running", running_count)),
                             )
-                        })
-                    })
-                    .when(is_machine_route, |el| {
-                        el.when_some(selected_machine.as_ref(), |el, m| {
-                            let is_remote = !m.is_local();
-                            let is_online = m.status.is_online();
-                            let is_connecting = matches!(m.status, MachineStatus::Connecting);
-                            let mid_c = m.id.clone();
+                        },
+                    )
+                    .map(|right| match &route {
+                        AppRoute::Overview => right
+                            .child(
+                                div()
+                                    .px_2p5()
+                                    .py_1()
+                                    .rounded(DesignTokens::RADIUS_PILL)
+                                    .bg(pal.success_container)
+                                    .text_color(pal.on_success_container)
+                                    .flex()
+                                    .items_center()
+                                    .gap_1p5()
+                                    .text_xs()
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .child(div().size(px(6.0)).rounded_full().bg(pal.success))
+                                    .child(format!("{}/{} Online", online_machines, total_machines)),
+                            )
+                            .child(
+                                AppButton::new("hdr-add-machine")
+                                    .primary()
+                                    .icon(IconName::Plus)
+                                    .label("Add Machine")
+                                    .on_click(move |_, window, cx| {
+                                        open_machine_dialog(store_add_m.clone(), None, window, cx);
+                                    }),
+                            ),
+                        AppRoute::MachineOverview => {
+                            let mut r = right;
+                            if let Some(ref m) = selected_machine {
+                                let is_remote = !m.is_local();
+                                let is_online = m.status.is_online();
+                                let is_connecting = matches!(m.status, MachineStatus::Connecting);
+                                let mid_c = m.id.clone();
 
-                            el.child(machine_status_badge(&m.status, cx))
-                                .when(is_remote && !is_online, |d| {
-                                    d.child(
-                                        AppButton::new("ctx-connect-btn")
-                                            .primary()
-                                            .xsmall()
+                                r = r.child(machine_status_badge(&m.status, cx));
+                                if is_remote && !is_online {
+                                    r = r.child(
+                                        AppButton::new("hdr-connect-btn")
+                                            .outline()
                                             .disabled(is_connecting)
                                             .label(if is_connecting {
                                                 "Connecting..."
@@ -321,23 +372,214 @@ impl Render for ContextHeader {
                                                     s.connect_machine(&mid_c, cx);
                                                 });
                                             }),
+                                    );
+                                }
+                            }
+                            r.child(
+                                AppButton::new("hdr-run-cmd")
+                                    .primary()
+                                    .icon(IconName::SquareTerminal)
+                                    .label("Run Command")
+                                    .on_click(move |_, _, cx| {
+                                        store_run_cmd.update(cx, |s, cx| {
+                                            s.navigate(AppRoute::Commands, cx);
+                                        });
+                                    }),
+                            )
+                        }
+                        AppRoute::Projects => right.child(
+                            AppButton::new("hdr-add-project")
+                                .primary()
+                                .icon(IconName::Plus)
+                                .label("Add Project")
+                                .on_click(move |_, window, cx| {
+                                    open_project_dialog(store_add_proj.clone(), None, window, cx);
+                                }),
+                        ),
+                        AppRoute::ProjectDetail(_) => {
+                            let mut r = right;
+                            if let (Some(app), Some(m)) =
+                                (selected_app.clone(), selected_machine.clone())
+                            {
+                                let app_y = app.clone();
+                                let app_c = app.clone();
+                                let app_e = app.clone();
+                                let aid_d = app.id.clone();
+                                r = r
+                                    .child(
+                                        AppButton::new("hdr-proj-yaml")
+                                            .outline()
+                                            .icon(IconName::FileText)
+                                            .label("YAML")
+                                            .on_click(move |_, window, cx| {
+                                                open_yaml_editor_dialog(
+                                                    store_yaml.clone(),
+                                                    m.clone(),
+                                                    app_y.clone(),
+                                                    window,
+                                                    cx,
+                                                );
+                                            }),
                                     )
-                                })
+                                    .child(
+                                        AppButton::new("hdr-proj-add-cmd")
+                                            .primary()
+                                            .icon(IconName::Plus)
+                                            .label("Add Command")
+                                            .on_click(move |_, window, cx| {
+                                                open_command_dialog(
+                                                    store_add_pcmd.clone(),
+                                                    None,
+                                                    CommandScope::Project,
+                                                    Some(app_c.machine_id.clone()),
+                                                    Some(app_c.id.clone()),
+                                                    Some(app_c.path.clone()),
+                                                    window,
+                                                    cx,
+                                                );
+                                            }),
+                                    )
+                                    .child(
+                                        AppButton::new("hdr-proj-more")
+                                            .ghost()
+                                            .icon_only()
+                                            .icon(IconName::Ellipsis)
+                                            .into_inner()
+                                            .dropdown_menu(move |menu, _, _| {
+                                                let s_e = store_proj_edit.clone();
+                                                let s_d = store_proj_del.clone();
+                                                let a_e = app_e.clone();
+                                                let a_d = aid_d.clone();
+                                                menu.item(
+                                                    PopupMenuItem::new("Customize appearance")
+                                                        .icon(IconName::Palette)
+                                                        .on_click(move |_, window, cx| {
+                                                            open_project_dialog(
+                                                                s_e.clone(),
+                                                                Some(a_e.clone()),
+                                                                window,
+                                                                cx,
+                                                            );
+                                                        }),
+                                                )
+                                                .separator()
+                                                .item(
+                                                    PopupMenuItem::new("Remove project")
+                                                        .icon(IconName::Trash)
+                                                        .on_click(move |_, window, cx| {
+                                                            AppStore::request_delete_application(
+                                                                s_d.clone(),
+                                                                a_d.clone(),
+                                                                window,
+                                                                cx,
+                                                            );
+                                                        }),
+                                                )
+                                            }),
+                                    );
+                            }
+                            r
+                        }
+                        AppRoute::Commands => {
+                            let mid_c = selected_machine
+                                .as_ref()
+                                .map(|m| m.id.clone())
+                                .unwrap_or_default();
+                            right.child(
+                                AppButton::new("hdr-cmds-add")
+                                    .primary()
+                                    .icon(IconName::Plus)
+                                    .label("Add Command")
+                                    .on_click(move |_, window, cx| {
+                                        open_command_dialog(
+                                            store_add_mcmd.clone(),
+                                            None,
+                                            CommandScope::Machine,
+                                            Some(mid_c.clone()),
+                                            None,
+                                            None,
+                                            window,
+                                            cx,
+                                        );
+                                    }),
+                            )
+                        }
+                        AppRoute::OpenPorts => {
+                            let scanned_label = if ports_scanning {
+                                "Scanning...".to_string()
+                            } else if let Some(ts) = ports_scanned_at {
+                                let secs =
+                                    chrono::Utc::now().signed_duration_since(ts).num_seconds().max(0);
+                                if secs < 3 {
+                                    "Scanned just now".to_string()
+                                } else if secs < 60 {
+                                    format!("Scanned {}s ago", secs)
+                                } else {
+                                    format!("Scanned {}m ago", secs / 60)
+                                }
+                            } else {
+                                "Not scanned".to_string()
+                            };
+                            right
                                 .child(
-                                    AppButton::new("ctx-terminal-btn")
-                                        .ghost()
-                                        .xsmall()
-                                        .icon_only()
-                                        .icon(IconName::SquareTerminal)
-                                        .tooltip("Toggle quick terminal")
+                                    div()
+                                        .text_xs()
+                                        .text_color(pal.on_surface_variant)
+                                        .child(scanned_label),
+                                )
+                                .child(
+                                    AppButton::new("hdr-refresh-ports")
+                                        .primary()
+                                        .disabled(ports_scanning)
+                                        .icon(IconName::RefreshCw)
+                                        .label("Refresh")
                                         .on_click(move |_, _, cx| {
-                                            store_term.update(cx, |s, cx| {
-                                                s.terminal_open = !s.terminal_open;
-                                                cx.notify();
+                                            store_refresh_ports.update(cx, |s, cx| {
+                                                s.refresh_open_ports(cx);
                                             });
                                         }),
                                 )
-                        })
+                        }
+                        AppRoute::Processes => right
+                            .child(
+                                div()
+                                    .px_2p5()
+                                    .py_1()
+                                    .rounded(DesignTokens::RADIUS_PILL)
+                                    .bg(if running_count > 0 {
+                                        pal.success_container
+                                    } else {
+                                        pal.surface_container
+                                    })
+                                    .text_xs()
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(if running_count > 0 {
+                                        pal.on_success_container
+                                    } else {
+                                        pal.on_surface_variant
+                                    })
+                                    .child(format!("{} running", running_count)),
+                            )
+                            .child(
+                                AppButton::new("hdr-clear-history")
+                                    .outline()
+                                    .label("Clear History")
+                                    .on_click(move |_, _, cx| {
+                                        store_clear_hist.update(cx, |s, cx| {
+                                            s.clear_execution_history(cx);
+                                        });
+                                    }),
+                            ),
+                        AppRoute::Settings => right.child(
+                            AppButton::new("hdr-save-settings")
+                                .primary()
+                                .label("Save Changes")
+                                .on_click(move |_, window, cx| {
+                                    store_save_settings.update(cx, |s, cx| {
+                                        s.save_settings(window, cx);
+                                    });
+                                }),
+                        ),
                     }),
             )
     }

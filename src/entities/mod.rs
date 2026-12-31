@@ -7,5 +7,5 @@ pub mod settings;
 pub use application::{Application, COLOR_PRESETS, PROJECT_ICONS, ProjectType};
 pub use command::{CommandItem, CommandScope};
 pub use execution::{Execution, ExecutionStatus, OutputLine};
-pub use machine::{AuthType, Machine, MachineKind, MachineMetrics, MachineStatus};
+pub use machine::{AuthType, Machine, MachineKind, MachineMetrics, MachineStatus, OpenPortEntry};
 pub use settings::{AppSettings, ShortcutAction, ThemePreference};

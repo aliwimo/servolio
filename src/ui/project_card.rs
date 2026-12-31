@@ -1,16 +1,17 @@
 use crate::app::AppStore;
 use crate::entities::Application;
-use crate::shared::theme::DesignTokens;
-use crate::ui::{mono_text, stack_badge, subtle_pill, surface_card};
+use crate::shared::theme::{DesignTokens, studio_palette};
+use crate::ui::{execution_status_badge, mono_text, stack_badge, surface_card};
+use crate::entities::ExecutionStatus;
 use gpui::{
     App, Entity, Hsla, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
-    Styled, div, prelude::FluentBuilder as _, rgb,
+    Styled, div, prelude::FluentBuilder as _, px, rgb,
 };
-use gpui_kit::component::theme::ActiveTheme;
+use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, Sizable};
 
-/// Shared project card used in `MachineOverviewPage` and `ProjectsPage`.
-/// Uses `w_full()` so it fills grid columns evenly without awkward wrapping gaps.
+/// Shared project card used in `MachineOverviewPage` and `ProjectsPage`
+/// matching the Servolio Studio Stitch `card-interactive` design.
 pub fn project_card(
     id_prefix: &'static str,
     idx: usize,
@@ -20,6 +21,7 @@ pub fn project_card(
     store: Entity<AppStore>,
     cx: &App,
 ) -> impl IntoElement {
+    let pal = studio_palette(cx);
     let accent: Hsla = rgb(app.color().hex).into();
     let icon = app.icon();
     let display_path = app.display_path();
@@ -29,8 +31,9 @@ pub fn project_card(
         .id((id_prefix, idx))
         .w_full()
         .min_w_0()
+        .p(px(20.0))
         .cursor_pointer()
-        .hover(|s| s.border_color(cx.theme().ring))
+        .hover(move |s| s.border_color(pal.primary))
         .on_click(move |_, _, cx| {
             store.update(cx, |s, cx| {
                 s.select_application(Some(aid.clone()), true, cx);
@@ -38,53 +41,68 @@ pub fn project_card(
         })
         .flex()
         .flex_col()
-        .gap_3()
+        .justify_between()
+        .gap(DesignTokens::GAP_MD)
         .child(
             div()
                 .w_full()
                 .min_w_0()
                 .flex()
-                .items_center()
-                .gap_3()
-                .child(
-                    div()
-                        .flex_shrink_0()
-                        .size(DesignTokens::AVATAR_SIZE)
-                        .rounded(DesignTokens::RADIUS_MD)
-                        .bg(accent.opacity(0.14))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(Icon::new(icon).small().text_color(accent)),
-                )
+                .items_start()
+                .justify_between()
+                .gap_2()
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
                         .flex()
-                        .flex_col()
-                        .gap_0p5()
+                        .items_center()
+                        .gap_3()
                         .child(
                             div()
-                                .text_sm()
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(cx.theme().foreground)
-                                .truncate()
-                                .child(app.name.clone()),
+                                .flex_shrink_0()
+                                .size(DesignTokens::AVATAR_SIZE)
+                                .rounded(DesignTokens::RADIUS_MD)
+                                .bg(accent.opacity(0.14))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(Icon::new(icon).small().text_color(accent)),
                         )
                         .child(
-                            mono_text(display_path, cx)
-                                .text_xs()
-                                .text_color(cx.theme().muted_foreground)
-                                .truncate(),
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .gap_0p5()
+                                .child(
+                                    div()
+                                        .text_size(px(15.0))
+                                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                                        .text_color(pal.on_surface)
+                                        .truncate()
+                                        .child(app.name.clone()),
+                                )
+                                .child(
+                                    mono_text(display_path, cx)
+                                        .text_xs()
+                                        .text_color(pal.on_surface_variant)
+                                        .truncate(),
+                                ),
                         ),
+                )
+                .child(
+                    Icon::new(IconName::ArrowRight)
+                        .small()
+                        .text_color(pal.on_surface_variant),
                 ),
         )
         .child(
             div()
                 .pt_2p5()
                 .border_t_1()
-                .border_color(cx.theme().border)
+                .border_color(pal.outline_variant)
                 .flex()
                 .items_center()
                 .justify_between()
@@ -93,22 +111,30 @@ pub fn project_card(
                     div()
                         .flex()
                         .items_center()
-                        .gap_1p5()
+                        .gap_2()
                         .min_w_0()
                         .child(stack_badge(app.project_type, cx))
                         .child(
-                            mono_text(format!("{} cmds", cmd_count), cx)
+                            div()
                                 .text_xs()
-                                .text_color(cx.theme().muted_foreground),
+                                .text_color(pal.on_surface_variant)
+                                .child(format!(
+                                    "{} command{}",
+                                    cmd_count,
+                                    if cmd_count == 1 { "" } else { "s" }
+                                )),
                         )
-                        .when(is_running, |el| el.child(subtle_pill("Running", cx))),
+                        .when(is_running, |el| {
+                            el.child(execution_status_badge(ExecutionStatus::Running, cx))
+                        }),
                 )
                 .child(
                     div()
                         .flex_shrink_0()
                         .text_xs()
-                        .text_color(cx.theme().muted_foreground)
-                        .child("→"),
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .text_color(pal.primary)
+                        .child("Open →"),
                 ),
         )
 }

@@ -1,17 +1,21 @@
 use crate::app::AppStore;
-use crate::shared::theme::DesignTokens;
-use crate::ui::{AppInput, AppButton, execution_status_badge, mono_text};
+use crate::shared::theme::{DesignTokens, studio_palette};
+use crate::ui::{AppButton, AppInput, execution_status_badge, mono_text};
 use gpui::{
     AppContext, ClipboardItem, Context, Entity, InteractiveElement, IntoElement, KeyDownEvent,
     ParentElement, Render, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 use gpui_kit::assets::IconName;
-use gpui_kit::component::Sizable;
 use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::theme::ActiveTheme;
 
+/// Sticky Bottom Quick Terminal Bar (`bg-surface-container-low`, `px-32px`, `py-8px`)
+/// matching Servolio Studio Stitch screens:
+/// - Pure-white bordered input with emerald `$` prompt
+/// - Pure-white target badge (`local · Local Machine` or `Local Machine · ~/path`)
+/// - Emerald teal `Run` button + secondary `Output` / `Hide` button
 pub struct QuickTerminal {
     store: Entity<AppStore>,
     input_state: Entity<InputState>,
@@ -19,7 +23,9 @@ pub struct QuickTerminal {
 
 impl QuickTerminal {
     pub fn new(store: Entity<AppStore>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let input_state = cx.new(|cx| InputState::new(window, cx).placeholder("Run a shell command... (e.g. git status)"));
+        let input_state = cx.new(|cx| {
+            InputState::new(window, cx).placeholder("Run a shell command... (e.g. git status)")
+        });
         Self { store, input_state }
     }
 
@@ -39,6 +45,7 @@ impl QuickTerminal {
 
 impl Render for QuickTerminal {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let pal = studio_palette(cx);
         let state = self.store.read(cx);
         let machine = state.selected_machine();
         let machine_name = machine
@@ -68,9 +75,10 @@ impl Render for QuickTerminal {
 
         div()
             .w_full()
-            .bg(cx.theme().background)
+            .bg(pal.surface_low)
             .border_t_1()
-            .border_color(cx.theme().border)
+            .border_color(pal.outline_variant)
+            .flex_shrink_0()
             .flex()
             .flex_col()
             // Expandable integrated terminal output drawer above the command bar
@@ -79,8 +87,8 @@ impl Render for QuickTerminal {
                     div()
                         .w_full()
                         .border_b_1()
-                        .border_color(cx.theme().border)
-                        .bg(cx.theme().secondary)
+                        .border_color(pal.outline_variant)
+                        .bg(pal.surface)
                         .flex()
                         .flex_col()
                         .when_some(active_exec.as_ref(), |panel, exec| {
@@ -94,12 +102,11 @@ impl Render for QuickTerminal {
                                 .child(
                                     div()
                                         .w_full()
-                                        .max_w(DesignTokens::PAGE_MAX_WIDTH)
-                                        .mx_auto()
                                         .px(DesignTokens::PAGE_PADDING)
                                         .py_2()
+                                        .bg(pal.surface_low)
                                         .border_b_1()
-                                        .border_color(cx.theme().border)
+                                        .border_color(pal.outline_variant)
                                         .flex()
                                         .items_center()
                                         .justify_between()
@@ -118,7 +125,7 @@ impl Render for QuickTerminal {
                                                         cx,
                                                     )
                                                     .text_xs()
-                                                    .text_color(cx.theme().foreground)
+                                                    .text_color(pal.on_surface)
                                                     .truncate(),
                                                 ),
                                         )
@@ -139,7 +146,7 @@ impl Render for QuickTerminal {
                                                             cx,
                                                         )
                                                         .text_xs()
-                                                        .text_color(cx.theme().muted_foreground),
+                                                        .text_color(pal.on_surface_variant),
                                                     )
                                                 })
                                                 .when(is_running, |d| {
@@ -147,7 +154,7 @@ impl Render for QuickTerminal {
                                                         AppButton::new("term-stop")
                                                             .label("Stop")
                                                             .danger()
-                                                            .xsmall()
+                                                            .sm()
                                                             .tooltip("Stop running command")
                                                             .on_click(move |_, _, cx| {
                                                                 store_s.update(cx, |s, cx| {
@@ -162,7 +169,7 @@ impl Render for QuickTerminal {
                                                 .child(
                                                     AppButton::new("term-copy")
                                                         .ghost()
-                                                        .xsmall()
+                                                        .icon_only_sm()
                                                         .icon(IconName::Copy)
                                                         .tooltip("Copy terminal output")
                                                         .on_click(move |_, window, cx| {
@@ -181,7 +188,7 @@ impl Render for QuickTerminal {
                                                 .child(
                                                     AppButton::new("term-clear")
                                                         .ghost()
-                                                        .xsmall()
+                                                        .icon_only_sm()
                                                         .icon(IconName::Close)
                                                         .tooltip("Clear terminal output")
                                                         .on_click(move |_, _, cx| {
@@ -197,23 +204,21 @@ impl Render for QuickTerminal {
                                     div()
                                         .id("quick-term-output")
                                         .w_full()
-                                        .max_w(DesignTokens::PAGE_MAX_WIDTH)
-                                        .mx_auto()
                                         .h(px(190.0))
                                         .px(DesignTokens::PAGE_PADDING)
-                                        .py_2p5()
+                                        .py_3()
                                         .overflow_y_scrollbar()
                                         .font_family(cx.theme().mono_font_family.clone())
                                         .text_xs()
                                         .flex()
                                         .flex_col()
-                                        .gap_0p5()
+                                        .gap_1()
                                         .children(exec.lines.iter().map(|line| {
                                             div()
                                                 .text_color(if line.is_stderr {
-                                                    cx.theme().danger
+                                                    pal.error
                                                 } else {
-                                                    cx.theme().foreground
+                                                    pal.on_surface
                                                 })
                                                 .child(line.text.clone())
                                         })),
@@ -223,17 +228,15 @@ impl Render for QuickTerminal {
                             panel.child(
                                 div()
                                     .w_full()
-                                    .max_w(DesignTokens::PAGE_MAX_WIDTH)
-                                    .mx_auto()
                                     .px(DesignTokens::PAGE_PADDING)
                                     .py_3()
                                     .child(
                                         mono_text(
-                                            "Terminal ready — run a command below to view output here.",
+                                            "Terminal ready — run a shell command below to stream live output here.",
                                             cx,
                                         )
                                         .text_xs()
-                                        .text_color(cx.theme().muted_foreground),
+                                        .text_color(pal.on_surface_variant),
                                     ),
                             )
                         }),
@@ -243,51 +246,66 @@ impl Render for QuickTerminal {
             .child(
                 div()
                     .w_full()
-                    .max_w(DesignTokens::PAGE_MAX_WIDTH)
-                    .mx_auto()
                     .px(DesignTokens::PAGE_PADDING)
                     .py_2()
                     .flex()
                     .items_center()
-                    .gap_2()
+                    .gap_3()
                     .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
                         if ev.keystroke.key == "enter" && !ev.keystroke.modifiers.modified() {
                             this.run_current(window, cx);
                         }
                     }))
-                    .child(
-                        mono_text("$", cx)
-                            .text_sm()
-                            .font_weight(gpui::FontWeight::BOLD)
-                            .text_color(cx.theme().muted_foreground),
-                    )
+                    // White bordered input box with emerald `$` prompt
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
-                            .font_family(cx.theme().mono_font_family.clone())
-                            .child(AppInput::new(&self.input_state).ghost()),
+                            .px_3()
+                            .py_1()
+                            .rounded(DesignTokens::RADIUS_MD)
+                            .bg(pal.surface_lowest)
+                            .border_1()
+                            .border_color(pal.outline_variant)
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                mono_text("$", cx)
+                                    .text_size(px(13.0))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .text_color(pal.primary),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .font_family(cx.theme().mono_font_family.clone())
+                                    .child(AppInput::new(&self.input_state).ghost()),
+                            ),
                     )
+                    // Target machine & directory pill
                     .child(
                         div()
                             .flex_shrink_0()
-                            .px_2()
-                            .py(DesignTokens::PILL_PADDING_Y)
-                            .bg(cx.theme().muted)
+                            .px_2p5()
+                            .py_1p5()
+                            .rounded(DesignTokens::RADIUS_MD)
+                            .bg(pal.surface_lowest)
                             .border_1()
-                            .border_color(cx.theme().border)
-                            .max_w(DesignTokens::SIDEBAR_WIDTH)
+                            .border_color(pal.outline_variant)
+                            .max_w(px(260.0))
                             .truncate()
                             .child(
                                 mono_text(target_label, cx)
                                     .text_xs()
-                                    .text_color(cx.theme().muted_foreground),
+                                    .text_color(pal.on_surface_variant),
                             ),
                     )
                     .child(
                         AppButton::new("quick-run-btn")
                             .primary()
-                            .small()
+                            .sm()
                             .icon(IconName::Play)
                             .label("Run")
                             .tooltip("Run command")
@@ -298,10 +316,14 @@ impl Render for QuickTerminal {
                     .child(
                         AppButton::new("quick-term-collapse")
                             .outline()
-                            .small()
+                            .sm()
                             .icon(IconName::SquareTerminal)
                             .label(if is_open { "Hide" } else { "Output" })
-                            .tooltip(if is_open { "Hide terminal output" } else { "Show terminal output" })
+                            .tooltip(if is_open {
+                                "Hide terminal output"
+                            } else {
+                                "Show terminal output"
+                            })
                             .on_click(move |_, _, cx| {
                                 store_toggle.update(cx, |s, cx| {
                                     s.terminal_open = !s.terminal_open;

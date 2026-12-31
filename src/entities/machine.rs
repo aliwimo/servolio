@@ -17,10 +17,10 @@ pub enum MachineStatus {
 impl MachineStatus {
     pub fn label(&self) -> &'static str {
         match self {
-            Self::Online => "online",
-            Self::Offline => "offline",
-            Self::Connecting => "connecting",
-            Self::Error(_) => "error",
+            Self::Online => "Online",
+            Self::Offline => "Offline",
+            Self::Connecting => "Connecting",
+            Self::Error(_) => "Error",
         }
     }
 
@@ -51,7 +51,7 @@ impl AuthType {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MachineMetrics {
     pub hostname: String,
     pub os: String,
@@ -60,6 +60,30 @@ pub struct MachineMetrics {
     pub uptime_display: String,
     pub total_memory_mb: u64,
     pub used_memory_mb: u64,
+    pub cached_memory_mb: u64,
+    pub cpu_usage_pct: u32,
+    pub load_avg: String,
+    pub disk_total_gb: u64,
+    pub disk_used_gb: u64,
+    pub disk_fs_label: String,
+    pub net_rx_bytes_per_sec: u64,
+    pub net_tx_bytes_per_sec: u64,
+    pub net_iface: String,
+    pub net_ip: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OpenPortEntry {
+    pub machine_id: String,
+    pub machine_name: String,
+    pub port: u16,
+    pub protocol: String,
+    pub bind_address: String,
+    pub process_name: String,
+    pub pid: Option<u32>,
+    pub command_line: String,
+    pub tag: Option<String>,
+    pub is_public: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

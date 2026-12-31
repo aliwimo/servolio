@@ -262,7 +262,7 @@ impl Render for ProjectsPage {
                             .flex_col()
                             .gap(DesignTokens::GAP_SM)
                             .child(section_header(
-                                "PROJECTS",
+                                "Projects",
                                 Some(apps.len()),
                                 Some(
                                     div()
@@ -285,7 +285,7 @@ impl Render for ProjectsPage {
                                     div()
                                         .w_full()
                                         .grid()
-                                        .grid_cols(3)
+                                        .grid_cols(2)
                                         .gap(DesignTokens::GAP_MD)
                                         .children(apps.iter().enumerate().map(|(idx, app)| {
                                             let cmd_count =

@@ -2,9 +2,9 @@ use crate::app::shortcuts::{format_keystroke, match_shortcut_action};
 use crate::app::{AppRoute, AppStore};
 use crate::entities::{ShortcutAction, ThemePreference};
 use crate::pages::{
-    commands::CommandsPage, machine_overview::MachineOverviewPage, overview::OverviewPage,
-    processes::ProcessesPage, project_detail::ProjectDetailPage, projects::ProjectsPage,
-    settings::SettingsPage,
+    commands::CommandsPage, machine_overview::MachineOverviewPage, open_ports::OpenPortsPage,
+    overview::OverviewPage, processes::ProcessesPage, project_detail::ProjectDetailPage,
+    projects::ProjectsPage, settings::SettingsPage,
 };
 use crate::shared::theme::apply_theme;
 use crate::widgets::{
@@ -30,6 +30,7 @@ pub struct ServolioShell {
     projects_page: Entity<ProjectsPage>,
     project_detail_page: Entity<ProjectDetailPage>,
     commands_page: Entity<CommandsPage>,
+    open_ports_page: Entity<OpenPortsPage>,
     processes_page: Entity<ProcessesPage>,
     pub(crate) settings_page: Entity<SettingsPage>,
 
@@ -60,7 +61,8 @@ impl ServolioShell {
         let projects_page = cx.new(|cx| ProjectsPage::new(store.clone(), window, cx));
         let project_detail_page = cx.new(|cx| ProjectDetailPage::new(store.clone(), window, cx));
         let commands_page = cx.new(|cx| CommandsPage::new(store.clone(), window, cx));
-        let processes_page = cx.new(|_| ProcessesPage::new(store.clone()));
+        let open_ports_page = cx.new(|cx| OpenPortsPage::new(store.clone(), window, cx));
+        let processes_page = cx.new(|cx| ProcessesPage::new(store.clone(), window, cx));
         let settings_page = cx.new(|cx| SettingsPage::new(store.clone(), window, cx));
 
         let _obs_store = cx.observe(&store, |_, _, cx| {
@@ -89,6 +91,7 @@ impl ServolioShell {
             projects_page,
             project_detail_page,
             commands_page,
+            open_ports_page,
             processes_page,
             settings_page,
             was_command_center_open: false,
@@ -174,13 +177,7 @@ impl Render for ServolioShell {
         }
         self.was_command_center_open = command_center_open;
 
-        let is_machine_route = matches!(
-            route,
-            AppRoute::MachineOverview
-                | AppRoute::Commands
-                | AppRoute::Projects
-                | AppRoute::ProjectDetail(_)
-        );
+        let show_quick_terminal = !matches!(route, AppRoute::Settings);
 
         div()
             .id("servolio-shell")
@@ -237,6 +234,9 @@ impl Render for ServolioShell {
                                         AppRoute::Commands => {
                                             self.commands_page.clone().into_any_element()
                                         }
+                                        AppRoute::OpenPorts => {
+                                            self.open_ports_page.clone().into_any_element()
+                                        }
                                         AppRoute::Processes => {
                                             self.processes_page.clone().into_any_element()
                                         }
@@ -245,7 +245,7 @@ impl Render for ServolioShell {
                                         }
                                     }),
                             )
-                            .when(is_machine_route, |el| {
+                            .when(show_quick_terminal, |el| {
                                 el.child(self.quick_terminal.clone())
                             }),
                     ),

@@ -2,32 +2,41 @@ use crate::entities::ThemePreference;
 use gpui::{App, Hsla, Pixels, Window, WindowAppearance, px, rgb};
 use gpui_kit::component::theme::{Theme, ThemeMode};
 
-/// Consistent compact desktop layout tokens derived from docs/design.md.
-/// All screens and shared `src/ui/` components use these constants
-/// alongside `cx.theme()` tokens so there is a single styling system.
+/// Consistent desktop layout, geometry, and color tokens derived from `docs/design.md` ("Servolio Studio").
+/// All screens and shared `src/ui/` components use these constants alongside `cx.theme()` tokens
+/// so there is a single unified styling system across light and dark modes.
+#[allow(dead_code)]
 pub struct DesignTokens;
 
+#[allow(dead_code)]
 impl DesignTokens {
-    pub const HEADER_HEIGHT: Pixels = px(44.0);
-    pub const PAGE_MAX_WIDTH: Pixels = px(1020.0);
-    pub const CARD_PADDING_X: Pixels = px(16.0);
-    pub const CARD_PADDING_Y: Pixels = px(14.0);
-    pub const PAGE_PADDING: Pixels = px(20.0);
+    // Unified Split Canvas layout & spacing (`docs/design.md`)
+    pub const HEADER_HEIGHT: Pixels = px(56.0);
+    pub const PAGE_MAX_WIDTH: Pixels = px(1024.0);
+    pub const PAGE_PADDING: Pixels = px(32.0);
+    pub const CARD_PADDING_X: Pixels = px(20.0);
+    pub const CARD_PADDING_Y: Pixels = px(16.0);
+
+    pub const GUTTER_XS: Pixels = px(4.0);
     pub const GAP_SM: Pixels = px(8.0);
-    pub const GAP_MD: Pixels = px(12.0);
-    pub const GAP_LG: Pixels = px(16.0);
+    pub const GAP_MD: Pixels = px(16.0);
+    pub const GAP_LG: Pixels = px(24.0);
+    pub const GAP_XL: Pixels = px(32.0);
+
+    // Soft Modern geometry (`docs/design.md`)
     pub const RADIUS_SM: Pixels = px(6.0);
     pub const RADIUS_MD: Pixels = px(8.0);
-    pub const RADIUS_LG: Pixels = px(10.0);
-    pub const RADIUS_PILL: Pixels = px(999.0);
+    pub const RADIUS_DEFAULT: Pixels = px(10.0);
+    pub const RADIUS_LG: Pixels = px(12.0);
+    pub const RADIUS_PILL: Pixels = px(9999.0);
 
     // Control sizing
-    pub const CONTROL_HEIGHT: Pixels = px(30.0);
-    pub const CONTROL_HEIGHT_SM: Pixels = px(24.0);
-    pub const BRAND_ICON_SIZE: Pixels = px(20.0);
+    pub const CONTROL_HEIGHT: Pixels = px(32.0);
+    pub const CONTROL_HEIGHT_SM: Pixels = px(26.0);
+    pub const BRAND_ICON_SIZE: Pixels = px(28.0);
     pub const ICON_MD: Pixels = px(16.0);
-    pub const AVATAR_SIZE: Pixels = px(34.0);
-    pub const STATUS_DOT: Pixels = px(7.0);
+    pub const AVATAR_SIZE: Pixels = px(36.0);
+    pub const STATUS_DOT: Pixels = px(8.0);
 
     // Pill / tag padding
     pub const PILL_PADDING_Y: Pixels = px(2.0);
@@ -37,17 +46,104 @@ impl DesignTokens {
     pub const DIALOG_WIDTH_MD: Pixels = px(560.0);
 
     // Side panels / lists
-    pub const NAV_SIDEBAR_WIDTH: Pixels = px(248.0);
-    pub const SIDEBAR_WIDTH: Pixels = px(220.0);
-    pub const LABEL_COLUMN_WIDTH: Pixels = px(200.0);
+    pub const NAV_SIDEBAR_WIDTH: Pixels = px(224.0);
+    pub const SIDEBAR_WIDTH: Pixels = px(240.0);
+    pub const LABEL_COLUMN_WIDTH: Pixels = px(210.0);
+}
+
+/// Resolved semantic surface & status tokens for Servolio Studio (`docs/design.md`).
+#[allow(dead_code)]
+#[derive(Clone, Copy)]
+pub struct StudioPalette {
+    pub is_dark: bool,
+    pub surface: Hsla,
+    pub surface_lowest: Hsla,
+    pub surface_low: Hsla,
+    pub surface_container: Hsla,
+    pub surface_high: Hsla,
+    pub on_surface: Hsla,
+    pub on_surface_variant: Hsla,
+    pub outline: Hsla,
+    pub outline_variant: Hsla,
+    pub primary: Hsla,
+    pub primary_container: Hsla,
+    pub on_primary: Hsla,
+    pub accent: Hsla,
+    pub success: Hsla,
+    pub success_container: Hsla,
+    pub on_success_container: Hsla,
+    pub warning: Hsla,
+    pub warning_container: Hsla,
+    pub on_warning_container: Hsla,
+    pub error: Hsla,
+    pub error_container: Hsla,
+    pub on_error_container: Hsla,
+}
+
+pub fn studio_palette(cx: &App) -> StudioPalette {
+    use gpui_kit::component::theme::ActiveTheme;
+    let is_dark = cx.theme().mode.is_dark();
+    if !is_dark {
+        StudioPalette {
+            is_dark: false,
+            surface: hex(0xF7F9FB),
+            surface_lowest: hex(0xFFFFFF),
+            surface_low: hex(0xF2F4F6),
+            surface_container: hex(0xECEEF0),
+            surface_high: hex(0xE6E8EA),
+            on_surface: hex(0x191C1E),
+            on_surface_variant: hex(0x434655),
+            outline: hex(0x737686),
+            outline_variant: hex(0xE2E8F0),
+            primary: hex(0x0F766E),
+            primary_container: hex(0x115E59),
+            on_primary: hex(0xFFFFFF),
+            accent: hex(0x0D9488),
+            success: hex(0x059669),
+            success_container: hex(0xECFDF5),
+            on_success_container: hex(0x065F46),
+            warning: hex(0xB45309),
+            warning_container: hex(0xFFFBEB),
+            on_warning_container: hex(0x78350F),
+            error: hex(0xBA1A1A),
+            error_container: hex(0xFFDAD6),
+            on_error_container: hex(0x93000A),
+        }
+    } else {
+        StudioPalette {
+            is_dark: true,
+            surface: hex(0x101415),
+            surface_lowest: hex(0x0B0F10),
+            surface_low: hex(0x191C1E),
+            surface_container: hex(0x1D2022),
+            surface_high: hex(0x272A2C),
+            on_surface: hex(0xE0E3E5),
+            on_surface_variant: hex(0xC3C6D7),
+            outline: hex(0x889391),
+            outline_variant: hex(0x3E4947),
+            primary: hex(0x80D5CB),
+            primary_container: hex(0x0F766E),
+            on_primary: hex(0x003733),
+            accent: hex(0x0D9488),
+            success: hex(0x10B981),
+            success_container: hex(0x064E3B),
+            on_success_container: hex(0xA7F3D0),
+            warning: hex(0xF59E0B),
+            warning_container: hex(0x78350F),
+            on_warning_container: hex(0xFDE68A),
+            error: hex(0xFFB4AB),
+            error_container: hex(0x93000A),
+            on_error_container: hex(0xFFDAD6),
+        }
+    }
 }
 
 fn hex(v: u32) -> Hsla {
     rgb(v).into()
 }
 
-/// Apply global theme mode with Servolio's crisp neutral desktop palette
-/// and enforce `Roboto` (UI) and `Roboto Mono` (code/commands).
+/// Apply global theme mode with Servolio Studio's cool porcelain & deep emerald teal palette
+/// (`docs/design.md`) and enforce `Roboto` (UI) and `Roboto Mono` (code/commands).
 pub fn apply_theme(pref: ThemePreference, window: Option<&mut Window>, cx: &mut App) {
     let mode = match pref {
         ThemePreference::Light => ThemeMode::Light,
@@ -67,87 +163,95 @@ pub fn apply_theme(pref: ThemePreference, window: Option<&mut Window>, cx: &mut 
 
         let c = &mut theme.colors;
         if mode == ThemeMode::Light {
-            c.background = hex(0xffffff);
-            c.secondary = hex(0xf6f7f9);
-            c.secondary_hover = hex(0xeef0f3);
-            c.secondary_active = hex(0xe5e7eb);
-            c.secondary_foreground = hex(0x18181b);
-            c.muted = hex(0xf1f3f5);
-            c.muted_foreground = hex(0x6b7280);
-            c.foreground = hex(0x111827);
-            c.border = hex(0xe4e6ea);
-            c.input = hex(0xdcdde2);
-            c.ring = hex(0x9ca3af);
-            c.accent = hex(0xeeeff2);
-            c.accent_foreground = hex(0x111827);
+            // Cool porcelain canvas (#F7F9FB) & pure white elevated cards (#FFFFFF)
+            c.background = hex(0xFFFFFF);
+            c.secondary = hex(0xF7F9FB);
+            c.secondary_hover = hex(0xF2F4F6);
+            c.secondary_active = hex(0xECEEF0);
+            c.secondary_foreground = hex(0x191C1E);
 
-            c.sidebar = hex(0xf9fafb);
-            c.sidebar_foreground = hex(0x111827);
-            c.sidebar_border = hex(0xe4e6ea);
-            c.sidebar_accent = hex(0xecedef);
-            c.sidebar_accent_foreground = hex(0x111827);
-            c.sidebar_primary = hex(0x18181b);
-            c.sidebar_primary_foreground = hex(0xffffff);
+            c.muted = hex(0xECEEF0);
+            c.muted_foreground = hex(0x434655);
+            c.foreground = hex(0x191C1E);
+            c.border = hex(0xE2E8F0);
+            c.input = hex(0xE2E8F0);
+            c.ring = hex(0x0F766E);
+            c.accent = hex(0xF2F4F6);
+            c.accent_foreground = hex(0x191C1E);
 
-            c.primary = hex(0x18181b);
-            c.primary_hover = hex(0x27272a);
-            c.primary_active = hex(0x09090b);
-            c.primary_foreground = hex(0xffffff);
+            // Left Navigation Rail (#F2F4F6) with pure white active pills
+            c.sidebar = hex(0xF2F4F6);
+            c.sidebar_foreground = hex(0x191C1E);
+            c.sidebar_border = hex(0xE2E8F0);
+            c.sidebar_accent = hex(0xFFFFFF);
+            c.sidebar_accent_foreground = hex(0x191C1E);
+            c.sidebar_primary = hex(0x0F766E);
+            c.sidebar_primary_foreground = hex(0xFFFFFF);
 
-            c.button = hex(0xffffff);
-            c.button_hover = hex(0xf6f7f9);
-            c.button_active = hex(0xeef0f3);
-            c.button_foreground = hex(0x18181b);
+            // Deep emerald teal primary actions (#0F766E / #115E59)
+            c.primary = hex(0x0F766E);
+            c.primary_hover = hex(0x115E59);
+            c.primary_active = hex(0x134E4A);
+            c.primary_foreground = hex(0xFFFFFF);
 
-            c.button_primary = hex(0x18181b);
-            c.button_primary_hover = hex(0x27272a);
-            c.button_primary_active = hex(0x09090b);
-            c.button_primary_foreground = hex(0xffffff);
+            c.button = hex(0xFFFFFF);
+            c.button_hover = hex(0xF2F4F6);
+            c.button_active = hex(0xECEEF0);
+            c.button_foreground = hex(0x191C1E);
 
-            c.success = hex(0x16a34a);
-            c.danger = hex(0xdc2626);
-            c.warning = hex(0xd97706);
+            c.button_primary = hex(0x0F766E);
+            c.button_primary_hover = hex(0x115E59);
+            c.button_primary_active = hex(0x134E4A);
+            c.button_primary_foreground = hex(0xFFFFFF);
+
+            c.info = hex(0x0D9488);
+            c.success = hex(0x059669);
+            c.danger = hex(0xBA1A1A);
+            c.warning = hex(0xB45309);
         } else {
-            c.background = hex(0x16161a);
-            c.secondary = hex(0x0e0e11);
-            c.secondary_hover = hex(0x1e1e24);
-            c.secondary_active = hex(0x26262e);
-            c.secondary_foreground = hex(0xf4f4f5);
-            c.muted = hex(0x202026);
-            c.muted_foreground = hex(0x9ca3af);
-            c.foreground = hex(0xf4f4f5);
-            c.border = hex(0x282830);
-            c.input = hex(0x32323c);
-            c.ring = hex(0x71717a);
-            c.accent = hex(0x24242c);
-            c.accent_foreground = hex(0xf4f4f5);
+            // Dark mode tokens from docs/design.md
+            c.background = hex(0x0B0F10);
+            c.secondary = hex(0x101415);
+            c.secondary_hover = hex(0x191C1E);
+            c.secondary_active = hex(0x1D2022);
+            c.secondary_foreground = hex(0xE0E3E5);
 
-            c.sidebar = hex(0x121216);
-            c.sidebar_foreground = hex(0xf4f4f5);
-            c.sidebar_border = hex(0x282830);
-            c.sidebar_accent = hex(0x22222a);
-            c.sidebar_accent_foreground = hex(0xf4f4f5);
-            c.sidebar_primary = hex(0xf4f4f5);
-            c.sidebar_primary_foreground = hex(0x111827);
+            c.muted = hex(0x1D2022);
+            c.muted_foreground = hex(0xC3C6D7);
+            c.foreground = hex(0xE0E3E5);
+            c.border = hex(0x3E4947);
+            c.input = hex(0x3E4947);
+            c.ring = hex(0x80D5CB);
+            c.accent = hex(0x1D2022);
+            c.accent_foreground = hex(0xE0E3E5);
 
-            c.primary = hex(0xf4f4f5);
-            c.primary_hover = hex(0xe4e4e7);
-            c.primary_active = hex(0xd4d4d8);
-            c.primary_foreground = hex(0x111827);
+            c.sidebar = hex(0x191C1E);
+            c.sidebar_foreground = hex(0xE0E3E5);
+            c.sidebar_border = hex(0x3E4947);
+            c.sidebar_accent = hex(0x0B0F10);
+            c.sidebar_accent_foreground = hex(0xE0E3E5);
+            c.sidebar_primary = hex(0x0F766E);
+            c.sidebar_primary_foreground = hex(0xA3FAEF);
 
-            c.button = hex(0x1c1c21);
-            c.button_hover = hex(0x26262e);
-            c.button_active = hex(0x30303a);
-            c.button_foreground = hex(0xf4f4f5);
+            c.primary = hex(0x0F766E);
+            c.primary_hover = hex(0x0D9488);
+            c.primary_active = hex(0x115E59);
+            c.primary_foreground = hex(0xFFFFFF);
 
-            c.button_primary = hex(0xf4f4f5);
-            c.button_primary_hover = hex(0xe4e4e7);
-            c.button_primary_active = hex(0xd4d4d8);
-            c.button_primary_foreground = hex(0x111827);
+            c.button = hex(0x0B0F10);
+            c.button_hover = hex(0x191C1E);
+            c.button_active = hex(0x272A2C);
+            c.button_foreground = hex(0xE0E3E5);
 
-            c.success = hex(0x22c55e);
-            c.danger = hex(0xef4444);
-            c.warning = hex(0xf59e0b);
+            c.button_primary = hex(0x0F766E);
+            c.button_primary_hover = hex(0x0D9488);
+            c.button_primary_active = hex(0x115E59);
+            c.button_primary_foreground = hex(0xFFFFFF);
+
+            c.info = hex(0x80D5CB);
+            c.success = hex(0x10B981);
+            c.danger = hex(0xFFB4AB);
+            c.warning = hex(0xFFB598);
         }
     });
     Theme::sync_scrollbar_appearance(cx);

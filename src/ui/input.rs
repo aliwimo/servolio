@@ -48,10 +48,10 @@ impl AppInput {
         Self {
             inner: Input::new(state)
                 .xsmall()
-                .rounded(DesignTokens::RADIUS_LG)
+                .rounded(DesignTokens::RADIUS_MD)
                 .h_auto()
-                .px(DesignTokens::GAP_MD)
-                .py(px(8.0)),
+                .px(px(12.0))
+                .py(px(6.0)),
         }
     }
 

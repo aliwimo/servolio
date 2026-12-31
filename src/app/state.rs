@@ -1,20 +1,25 @@
 use crate::entities::{
     AppSettings, Application, CommandItem, CommandScope, Execution, ExecutionStatus, Machine,
-    MachineStatus, OutputLine, ShortcutAction, ThemePreference,
+    MachineStatus, OpenPortEntry, OutputLine, ShortcutAction, ThemePreference,
 };
 use crate::features::{
     command_ops::start_command,
-    machine_ops::{connect_remote_and_fetch_metrics, fetch_local_metrics},
+    machine_ops::{
+        connect_remote_and_fetch_metrics, fetch_local_metrics, scan_open_ports,
+        terminate_port_process,
+    },
     yaml_sync::{parse_yaml_commands, resolve_yaml_path, write_project_yaml},
 };
 use crate::shared::db::{Database, DbStats, LOCAL_MACHINE_ID};
 use crate::shared::process::{ProcessEvent, ProcessHandle};
 use crate::shared::theme::apply_theme;
 use crate::ui::open_confirm_dialog;
+use chrono::{DateTime, Utc};
 use gpui::{App, Context, Entity, Window};
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::notification::Notification;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppRoute {
@@ -23,6 +28,7 @@ pub enum AppRoute {
     Projects,
     ProjectDetail(String),
     Commands,
+    OpenPorts,
     Processes,
     Settings,
 }
@@ -38,6 +44,11 @@ pub struct AppStore {
     pub active_handles: HashMap<String, ProcessHandle>,
     pub settings: AppSettings,
     pub route: AppRoute,
+
+    pub open_ports: Vec<OpenPortEntry>,
+    pub ports_scanned_at: Option<DateTime<Utc>>,
+    pub ports_scanning: bool,
+    pub expanded_inline_terminals: HashSet<String>,
 
     pub terminal_open: bool,
     pub terminal_execution_id: Option<String>,
@@ -72,6 +83,10 @@ impl AppStore {
             active_handles: HashMap::new(),
             settings,
             route: AppRoute::Overview,
+            open_ports: Vec::new(),
+            ports_scanned_at: None,
+            ports_scanning: false,
+            expanded_inline_terminals: HashSet::new(),
             terminal_open: false,
             terminal_execution_id: None,
             command_center_open: false,
@@ -80,8 +95,57 @@ impl AppStore {
     }
 
     pub fn init_startup(&mut self, cx: &mut Context<Self>) {
-        // Refresh local machine metrics
+        // Refresh local machine metrics & initial open port scan
         self.refresh_local_metrics(cx);
+        self.refresh_open_ports(cx);
+
+        // Live 2s background telemetry & running timer refresh when viewing MachineOverview or while commands run
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_secs(2)).await;
+                let should_poll_metrics = this
+                    .read_with(cx, |s, _| {
+                        matches!(s.route, AppRoute::MachineOverview)
+                            || s.executions.iter().any(|e| e.status.is_running())
+                    })
+                    .unwrap_or(false);
+                if !should_poll_metrics {
+                    continue;
+                }
+                let is_viewing_local = this
+                    .read_with(cx, |s, _| {
+                        matches!(s.route, AppRoute::MachineOverview)
+                            && s.selected_machine_id == LOCAL_MACHINE_ID
+                    })
+                    .unwrap_or(false);
+
+                if is_viewing_local {
+                    let metrics = cx
+                        .background_executor()
+                        .spawn(async move { fetch_local_metrics() })
+                        .await;
+                    if this
+                        .update(cx, |store, cx| {
+                            if let Some(m) = store
+                                .machines
+                                .iter_mut()
+                                .find(|m| m.id == LOCAL_MACHINE_ID)
+                            {
+                                m.status = MachineStatus::Online;
+                                m.metrics = Some(metrics);
+                            }
+                            cx.notify();
+                        })
+                        .is_err()
+                    {
+                        break;
+                    }
+                } else if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
 
         // Auto-connect remote machines if enabled
         if self.settings.auto_connect_remote {
@@ -160,14 +224,18 @@ impl AppStore {
     }
 
     pub fn navigate(&mut self, route: AppRoute, cx: &mut Context<Self>) {
+        let should_scan_ports = matches!(route, AppRoute::OpenPorts);
         if let AppRoute::ProjectDetail(ref id) = route {
             self.selected_application_id = Some(id.clone());
         } else if !matches!(route, AppRoute::Commands) {
-            if matches!(route, AppRoute::Overview | AppRoute::MachineOverview) {
+            if matches!(route, AppRoute::Overview | AppRoute::MachineOverview | AppRoute::OpenPorts) {
                 self.selected_application_id = None;
             }
         }
         self.route = route;
+        if should_scan_ports {
+            self.refresh_open_ports(cx);
+        }
         cx.notify();
     }
 
@@ -834,6 +902,9 @@ impl AppStore {
         };
 
         let exec_id = uuid::Uuid::new_v4().to_string();
+        if let Some(ref cid) = command_id {
+            self.expanded_inline_terminals.insert(cid.clone());
+        }
         let exec = Execution {
             id: exec_id.clone(),
             command_id,
@@ -848,6 +919,8 @@ impl AppStore {
             duration_ms: None,
             lines: Vec::new(),
             pid: None,
+            started_at: Utc::now(),
+            finished_at: None,
         };
 
         self.executions.insert(0, exec);
@@ -883,6 +956,7 @@ impl AppStore {
                             } => {
                                 exec.exit_code = exit_code;
                                 exec.duration_ms = Some(duration_ms);
+                                exec.finished_at = Some(Utc::now());
                                 exec.status = if stopped {
                                     ExecutionStatus::Stopped
                                 } else if timed_out {
@@ -917,6 +991,133 @@ impl AppStore {
             handle.kill();
         }
         cx.notify();
+    }
+
+    pub fn clear_execution_history(&mut self, cx: &mut Context<Self>) {
+        self.executions.retain(|e| e.status.is_running());
+        if let Some(ref active_id) = self.terminal_execution_id {
+            if !self.executions.iter().any(|e| &e.id == active_id) {
+                self.terminal_execution_id = None;
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn clear_execution_output(&mut self, exec_id: &str, cx: &mut Context<Self>) {
+        if let Some(exec) = self.executions.iter_mut().find(|e| e.id == exec_id) {
+            exec.lines.clear();
+            cx.notify();
+        }
+    }
+
+    pub fn toggle_inline_terminal(&mut self, cmd_id: &str, cx: &mut Context<Self>) {
+        if !self.expanded_inline_terminals.remove(cmd_id) {
+            self.expanded_inline_terminals.insert(cmd_id.to_string());
+        }
+        cx.notify();
+    }
+
+    pub fn is_inline_terminal_expanded(&self, cmd_id: &str) -> bool {
+        self.expanded_inline_terminals.contains(cmd_id)
+    }
+
+    pub fn refresh_open_ports(&mut self, cx: &mut Context<Self>) {
+        if self.ports_scanning {
+            return;
+        }
+        self.ports_scanning = true;
+        let machines_snapshot: Vec<Machine> = self
+            .machines
+            .iter()
+            .filter(|m| m.is_local() || m.status.is_online())
+            .cloned()
+            .collect();
+        cx.notify();
+
+        cx.spawn(async move |this, cx| {
+            let scanned = cx
+                .background_executor()
+                .spawn(async move {
+                    let mut all = Vec::new();
+                    for m in &machines_snapshot {
+                        if let Ok(mut ports) = scan_open_ports(m) {
+                            all.append(&mut ports);
+                        }
+                    }
+                    all
+                })
+                .await;
+
+            let _ = this.update(cx, |store, cx| {
+                // Match against registered projects when working dir / command contains project name or path
+                let apps = store.applications.clone();
+                let mut enriched = scanned;
+                for entry in &mut enriched {
+                    if let Some(matched_app) = apps.iter().find(|a| {
+                        a.machine_id == entry.machine_id
+                            && (entry.command_line.contains(&a.path)
+                                || entry.command_line.contains(&a.name))
+                    }) {
+                        entry.tag = Some(matched_app.name.clone());
+                    }
+                }
+                store.open_ports = enriched;
+                store.ports_scanned_at = Some(Utc::now());
+                store.ports_scanning = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn request_kill_port_process(
+        store: Entity<Self>,
+        entry: OpenPortEntry,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let Some(pid) = entry.pid else {
+            Self::toast_error("Process PID unavailable", window, cx);
+            return;
+        };
+        let Some(machine) = store
+            .read(cx)
+            .machines
+            .iter()
+            .find(|m| m.id == entry.machine_id)
+            .cloned()
+        else {
+            return;
+        };
+
+        let description = format!(
+            "Terminate '{}' (PID {}) listening on :{} on '{}'?",
+            entry.process_name, pid, entry.port, entry.machine_name
+        );
+
+        open_confirm_dialog(
+            format!("Terminate Process on :{}?", entry.port),
+            description,
+            "Terminate Process",
+            true,
+            move |_, window, cx| {
+                match terminate_port_process(&machine, pid) {
+                    Ok(()) => {
+                        Self::toast_success(
+                            format!("Terminated PID {} on :{}", pid, entry.port),
+                            window,
+                            cx,
+                        );
+                        store.update(cx, |s, cx| {
+                            s.refresh_open_ports(cx);
+                        });
+                    }
+                    Err(e) => Self::toast_error(e, window, cx),
+                }
+            },
+            window,
+            cx,
+        );
     }
 
     pub fn restart_execution(
@@ -1233,5 +1434,29 @@ mod tests {
             assert!(!window.has_active_dialog(cx));
             assert_eq!(window.notifications(cx).len(), 1);
         });
+    }
+
+    #[test]
+    fn test_local_metrics_and_open_ports_scan() {
+        let metrics = crate::features::machine_ops::fetch_local_metrics();
+        assert!(!metrics.hostname.is_empty());
+        assert!(metrics.cpu_cores >= 1);
+
+        let local_machine = Machine {
+            id: LOCAL_MACHINE_ID.into(),
+            name: "Local Machine".into(),
+            kind: MachineKind::Local,
+            host: "localhost".into(),
+            port: 22,
+            username: "user".into(),
+            auth_type: AuthType::Key,
+            identity_file: None,
+            password: None,
+            status: MachineStatus::Online,
+            metrics: Some(metrics),
+            created_at: "2026-01-01T00:00:00Z".into(),
+        };
+        let ports = crate::features::machine_ops::scan_open_ports(&local_machine);
+        assert!(ports.is_ok());
     }
 }
