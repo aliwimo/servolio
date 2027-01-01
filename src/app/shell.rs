@@ -4,7 +4,8 @@ use crate::entities::{ShortcutAction, ThemePreference};
 use crate::pages::{
     commands::CommandsPage, machine_overview::MachineOverviewPage, open_ports::OpenPortsPage,
     overview::OverviewPage, processes::ProcessesPage, project_detail::ProjectDetailPage,
-    projects::ProjectsPage, settings::SettingsPage,
+    projects::ProjectsPage, services::ServicesPage, settings::SettingsPage,
+    workflow_editor::WorkflowEditorPage, workflows::WorkflowsPage,
 };
 use crate::shared::theme::apply_theme;
 use crate::widgets::{
@@ -30,7 +31,9 @@ pub struct ServolioShell {
     projects_page: Entity<ProjectsPage>,
     project_detail_page: Entity<ProjectDetailPage>,
     commands_page: Entity<CommandsPage>,
+    workflow_editor_page: Entity<WorkflowEditorPage>,
     open_ports_page: Entity<OpenPortsPage>,
+    services_page: Entity<ServicesPage>,
     processes_page: Entity<ProcessesPage>,
     pub(crate) settings_page: Entity<SettingsPage>,
 
@@ -57,11 +60,23 @@ impl ServolioShell {
         let command_center = cx.new(|cx| CommandCenterModal::new(store.clone(), window, cx));
 
         let overview_page = cx.new(|_| OverviewPage::new(store.clone()));
-        let machine_overview_page = cx.new(|_| MachineOverviewPage::new(store.clone()));
         let projects_page = cx.new(|cx| ProjectsPage::new(store.clone(), window, cx));
         let project_detail_page = cx.new(|cx| ProjectDetailPage::new(store.clone(), window, cx));
         let commands_page = cx.new(|cx| CommandsPage::new(store.clone(), window, cx));
+        let workflows_page = cx.new(|cx| WorkflowsPage::new(store.clone(), window, cx));
+        let workflow_editor_page =
+            cx.new(|cx| WorkflowEditorPage::new(store.clone(), window, cx));
         let open_ports_page = cx.new(|cx| OpenPortsPage::new(store.clone(), window, cx));
+        let services_page = cx.new(|cx| ServicesPage::new(store.clone(), window, cx));
+        let machine_overview_page = cx.new(|_| {
+            MachineOverviewPage::new(
+                store.clone(),
+                commands_page.clone(),
+                workflows_page.clone(),
+                open_ports_page.clone(),
+                services_page.clone(),
+            )
+        });
         let processes_page = cx.new(|cx| ProcessesPage::new(store.clone(), window, cx));
         let settings_page = cx.new(|cx| SettingsPage::new(store.clone(), window, cx));
 
@@ -91,7 +106,9 @@ impl ServolioShell {
             projects_page,
             project_detail_page,
             commands_page,
+            workflow_editor_page,
             open_ports_page,
+            services_page,
             processes_page,
             settings_page,
             was_command_center_open: false,
@@ -136,10 +153,14 @@ impl ServolioShell {
                     });
                 }
                 ShortcutAction::ToggleTerminal => {
-                    self.store.update(cx, |s, cx| {
-                        s.terminal_open = !s.terminal_open;
-                        cx.notify();
-                    });
+                    let show_quick_terminal = !matches!(
+                        self.store.read(cx).route,
+                        AppRoute::Settings | AppRoute::Overview | AppRoute::Processes
+                    );
+                    if show_quick_terminal {
+                        self.quick_terminal
+                            .update(cx, |qt, cx| qt.focus_input(window, cx));
+                    }
                 }
                 ShortcutAction::OpenSettings => {
                     self.store.update(cx, |s, cx| {
@@ -174,6 +195,8 @@ impl Render for ServolioShell {
         if command_center_open && !self.was_command_center_open {
             self.command_center
                 .update(cx, |m, cx| m.focus_search(window, cx));
+        } else if !command_center_open && self.was_command_center_open {
+            self.focus_handle.focus(window, cx);
         }
         self.was_command_center_open = command_center_open;
 
@@ -237,8 +260,14 @@ impl Render for ServolioShell {
                                         AppRoute::Commands => {
                                             self.commands_page.clone().into_any_element()
                                         }
+                                        AppRoute::WorkflowEditor => {
+                                            self.workflow_editor_page.clone().into_any_element()
+                                        }
                                         AppRoute::OpenPorts => {
                                             self.open_ports_page.clone().into_any_element()
+                                        }
+                                        AppRoute::Services => {
+                                            self.services_page.clone().into_any_element()
                                         }
                                         AppRoute::Processes => {
                                             self.processes_page.clone().into_any_element()

@@ -1,12 +1,19 @@
 use crate::entities::{
-    AppSettings, Application, CommandItem, CommandScope, Execution, ExecutionStatus, Machine,
-    MachineStatus, OpenPortEntry, OutputLine, ShortcutAction, ThemePreference,
+    AppSettings, Application, CommandItem, CommandScope, CustomService, Execution, ExecutionStatus,
+    Machine, MachineOverviewTab, MachineStatus, OnFailurePolicy, OpenPortEntry, OutputLine,
+    ProjectDetailTab,
+    QuickRunLimit, ServiceAction, ServiceEntry, ShortcutAction, ThemePreference,
+    WorkflowDefinition, WorkflowRunState, WorkflowRunStatus, WorkflowStepRunStatus,
 };
 use crate::features::{
     command_ops::start_command,
     machine_ops::{
         connect_remote_and_fetch_metrics, fetch_local_metrics, scan_open_ports,
         terminate_port_process,
+    },
+    service_ops::{apply_service_action, scan_services_with_custom},
+    workflow_ops::{
+        delete_workflow_file, discover_workflows_for_machine, save_workflow_yaml,
     },
     yaml_sync::{parse_yaml_commands, resolve_yaml_path, write_project_yaml},
 };
@@ -28,7 +35,9 @@ pub enum AppRoute {
     Projects,
     ProjectDetail(String),
     Commands,
+    WorkflowEditor,
     OpenPorts,
+    Services,
     Processes,
     Settings,
 }
@@ -48,12 +57,44 @@ pub struct AppStore {
     pub open_ports: Vec<OpenPortEntry>,
     pub ports_scanned_at: Option<DateTime<Utc>>,
     pub ports_scanning: bool,
+
+    pub services: Vec<ServiceEntry>,
+    pub custom_services: Vec<CustomService>,
+    pub services_scanned_at: Option<DateTime<Utc>>,
+    pub services_scanning: bool,
+    pub service_pending: HashMap<String, ServiceAction>,
+    pub service_errors: HashMap<String, String>,
+
     pub expanded_inline_terminals: HashSet<String>,
+    pub expanded_machines: HashSet<String>,
 
     pub terminal_open: bool,
     pub terminal_execution_id: Option<String>,
     pub command_center_open: bool,
     pub recording_shortcut: Option<ShortcutAction>,
+
+    pub machine_overview_tab: MachineOverviewTab,
+    pub project_detail_tab: ProjectDetailTab,
+    pub env_dirty: bool,
+    pub env_save_nonce: u64,
+    pub env_new_file_nonce: u64,
+    pub env_file_count: usize,
+    pub yaml_dirty: bool,
+    pub yaml_save_nonce: u64,
+    pub yaml_reload_nonce: u64,
+
+    pub workflows: Vec<WorkflowDefinition>,
+    pub workflow_runs: HashMap<String, WorkflowRunState>,
+    pub workflows_loading: bool,
+    pub selected_workflow_id: Option<String>,
+
+    pub workflow_editor_target_id: Option<String>,
+    pub workflow_editor_project_scoped: bool,
+    pub workflow_editor_initial_step: Option<usize>,
+    pub workflow_editor_return_route: AppRoute,
+    pub workflow_editor_path_preview: String,
+    pub workflow_editor_open_nonce: u64,
+    pub workflow_editor_save_nonce: u64,
 }
 
 impl AppStore {
@@ -65,12 +106,15 @@ impl AppStore {
         let machines = db.list_machines()?;
         let applications = db.list_applications()?;
         let commands = db.list_commands()?;
+        let custom_services = db.list_custom_services()?;
         let settings = db.load_settings();
 
         let selected_machine_id = machines
             .first()
             .map(|m| m.id.clone())
             .unwrap_or_else(|| LOCAL_MACHINE_ID.to_string());
+
+        let expanded_machines: HashSet<String> = machines.iter().map(|m| m.id.clone()).collect();
 
         Ok(Self {
             db,
@@ -86,11 +130,38 @@ impl AppStore {
             open_ports: Vec::new(),
             ports_scanned_at: None,
             ports_scanning: false,
+            services: Vec::new(),
+            custom_services,
+            services_scanned_at: None,
+            services_scanning: false,
+            service_pending: HashMap::new(),
+            service_errors: HashMap::new(),
             expanded_inline_terminals: HashSet::new(),
+            expanded_machines,
             terminal_open: false,
             terminal_execution_id: None,
             command_center_open: false,
             recording_shortcut: None,
+            machine_overview_tab: MachineOverviewTab::Projects,
+            project_detail_tab: ProjectDetailTab::Commands,
+            env_dirty: false,
+            env_save_nonce: 0,
+            env_new_file_nonce: 0,
+            env_file_count: 0,
+            yaml_dirty: false,
+            yaml_save_nonce: 0,
+            yaml_reload_nonce: 0,
+            workflows: Vec::new(),
+            workflow_runs: HashMap::new(),
+            workflows_loading: false,
+            selected_workflow_id: None,
+            workflow_editor_target_id: None,
+            workflow_editor_project_scoped: false,
+            workflow_editor_initial_step: None,
+            workflow_editor_return_route: AppRoute::MachineOverview,
+            workflow_editor_path_preview: String::new(),
+            workflow_editor_open_nonce: 0,
+            workflow_editor_save_nonce: 0,
         })
     }
 
@@ -98,6 +169,8 @@ impl AppStore {
         // Refresh local machine metrics & initial open port scan
         self.refresh_local_metrics(cx);
         self.refresh_open_ports(cx);
+        self.refresh_services(cx);
+        self.refresh_workflows(cx);
 
         // Live 2s background telemetry & running timer refresh when viewing MachineOverview or while commands run
         cx.spawn(async move |this, cx| {
@@ -126,10 +199,8 @@ impl AppStore {
                         .await;
                     if this
                         .update(cx, |store, cx| {
-                            if let Some(m) = store
-                                .machines
-                                .iter_mut()
-                                .find(|m| m.id == LOCAL_MACHINE_ID)
+                            if let Some(m) =
+                                store.machines.iter_mut().find(|m| m.id == LOCAL_MACHINE_ID)
                             {
                                 m.status = MachineStatus::Online;
                                 m.metrics = Some(metrics);
@@ -202,15 +273,32 @@ impl AppStore {
     }
 
     pub fn select_machine(&mut self, machine_id: String, cx: &mut Context<Self>) {
+        self.expanded_machines.insert(machine_id.clone());
+        let changed = self.selected_machine_id != machine_id;
         self.selected_machine_id = machine_id;
         self.selected_application_id = None;
         if matches!(self.route, AppRoute::Overview | AppRoute::ProjectDetail(_)) {
             self.route = AppRoute::MachineOverview;
         }
+        if changed {
+            self.refresh_workflows(cx);
+        }
         cx.notify();
     }
 
-    pub fn select_application(&mut self, app_id: Option<String>, open_detail: bool, cx: &mut Context<Self>) {
+    pub fn toggle_machine_expanded(&mut self, machine_id: String, cx: &mut Context<Self>) {
+        if !self.expanded_machines.remove(&machine_id) {
+            self.expanded_machines.insert(machine_id);
+        }
+        cx.notify();
+    }
+
+    pub fn select_application(
+        &mut self,
+        app_id: Option<String>,
+        open_detail: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.selected_application_id = app_id.clone();
         if let Some(id) = app_id {
             if let Some(app) = self.applications.iter().find(|a| a.id == id) {
@@ -223,19 +311,73 @@ impl AppStore {
         cx.notify();
     }
 
+    pub fn set_machine_overview_tab(&mut self, tab: MachineOverviewTab, cx: &mut Context<Self>) {
+        self.machine_overview_tab = tab;
+        match tab {
+            MachineOverviewTab::Ports => self.refresh_open_ports(cx),
+            MachineOverviewTab::Services => self.refresh_services(cx),
+            MachineOverviewTab::Workflows => self.refresh_workflows(cx),
+            _ => {}
+        }
+        cx.notify();
+    }
+
     pub fn navigate(&mut self, route: AppRoute, cx: &mut Context<Self>) {
         let should_scan_ports = matches!(route, AppRoute::OpenPorts);
+        let should_scan_services = matches!(route, AppRoute::Services);
         if let AppRoute::ProjectDetail(ref id) = route {
             self.selected_application_id = Some(id.clone());
-        } else if !matches!(route, AppRoute::Commands) {
-            if matches!(route, AppRoute::Overview | AppRoute::MachineOverview | AppRoute::OpenPorts) {
-                self.selected_application_id = None;
-            }
+        } else if matches!(
+            route,
+            AppRoute::Overview
+                | AppRoute::MachineOverview
+                | AppRoute::OpenPorts
+                | AppRoute::Services
+        ) {
+            self.selected_application_id = None;
         }
         self.route = route;
         if should_scan_ports {
             self.refresh_open_ports(cx);
         }
+        if should_scan_services {
+            self.refresh_services(cx);
+        }
+        cx.notify();
+    }
+
+    pub fn open_workflow_editor(
+        &mut self,
+        workflow_id: Option<String>,
+        project_scoped: bool,
+        initial_step: Option<usize>,
+        cx: &mut Context<Self>,
+    ) {
+        if !matches!(self.route, AppRoute::WorkflowEditor) {
+            self.workflow_editor_return_route = self.route.clone();
+        }
+        self.workflow_editor_target_id = workflow_id.clone();
+        self.workflow_editor_project_scoped = project_scoped;
+        self.workflow_editor_initial_step = initial_step;
+        self.workflow_editor_path_preview = workflow_id
+            .as_ref()
+            .and_then(|id| self.workflows.iter().find(|w| &w.id == id))
+            .map(|w| w.display_path.clone())
+            .unwrap_or_else(|| {
+                if project_scoped {
+                    ".servolio/workflows/workflow.yaml".to_string()
+                } else {
+                    "~/.servolio/workflows/workflow.yaml".to_string()
+                }
+            });
+        self.workflow_editor_open_nonce = self.workflow_editor_open_nonce.wrapping_add(1);
+        self.route = AppRoute::WorkflowEditor;
+        cx.notify();
+    }
+
+    pub fn close_workflow_editor(&mut self, cx: &mut Context<Self>) {
+        let target = self.workflow_editor_return_route.clone();
+        self.route = target;
         cx.notify();
     }
 
@@ -316,11 +458,7 @@ impl AppStore {
                 .spawn(async move { fetch_local_metrics() })
                 .await;
             let _ = this.update(cx, |store, cx| {
-                if let Some(m) = store
-                    .machines
-                    .iter_mut()
-                    .find(|m| m.id == LOCAL_MACHINE_ID)
-                {
+                if let Some(m) = store.machines.iter_mut().find(|m| m.id == LOCAL_MACHINE_ID) {
                     m.status = MachineStatus::Online;
                     m.metrics = Some(metrics);
                 }
@@ -401,7 +539,12 @@ impl AppStore {
         cx.notify();
     }
 
-    pub fn delete_machine(&mut self, machine_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn delete_machine(
+        &mut self,
+        machine_id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.disconnect_machine(machine_id, cx);
         if let Err(e) = self.db.delete_machine(machine_id) {
             Self::toast_error(e, window, cx);
@@ -409,6 +552,12 @@ impl AppStore {
         }
         self.machines.retain(|m| m.id != machine_id);
         self.applications.retain(|a| a.machine_id != machine_id);
+        self.services.retain(|s| s.machine_id != machine_id);
+        self.custom_services.retain(|s| s.machine_id != machine_id);
+        self.service_pending
+            .retain(|k, _| !k.starts_with(&format!("{}:", machine_id)));
+        self.service_errors
+            .retain(|k, _| !k.starts_with(&format!("{}:", machine_id)));
         if self.selected_machine_id == machine_id {
             self.selected_machine_id = LOCAL_MACHINE_ID.to_string();
         }
@@ -598,7 +747,12 @@ impl AppStore {
     }
 
     pub fn sync_yaml_from_disk_for_app(&mut self, app: &Application, cx: &mut Context<Self>) {
-        let Some(machine) = self.machines.iter().find(|m| m.id == app.machine_id).cloned() else {
+        let Some(machine) = self
+            .machines
+            .iter()
+            .find(|m| m.id == app.machine_id)
+            .cloned()
+        else {
             return;
         };
         if !machine.is_local() && !machine.status.is_online() {
@@ -651,12 +805,7 @@ impl AppStore {
         }
     }
 
-    pub fn save_command(
-        &mut self,
-        cmd: CommandItem,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn save_command(&mut self, cmd: CommandItem, window: &mut Window, cx: &mut Context<Self>) {
         if let Err(e) = self.db.upsert_command(&cmd) {
             Self::toast_error(format!("Failed to save command: {}", e), window, cx);
             return;
@@ -676,12 +825,7 @@ impl AppStore {
         cx.notify();
     }
 
-    pub fn delete_command(
-        &mut self,
-        cmd_id: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn delete_command(&mut self, cmd_id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let app_id = self
             .commands
             .iter()
@@ -693,6 +837,8 @@ impl AppStore {
             return;
         }
         self.commands.retain(|c| c.id != cmd_id);
+        self.settings.pinned_command_ids.retain(|id| id != cmd_id);
+        let _ = self.db.save_settings(&self.settings);
         if let Some(aid) = app_id {
             self.write_back_project_yaml(&aid);
         }
@@ -902,6 +1048,7 @@ impl AppStore {
         };
 
         let exec_id = uuid::Uuid::new_v4().to_string();
+        let is_quick_command = command_id.is_none();
         if let Some(ref cid) = command_id {
             self.expanded_inline_terminals.insert(cid.clone());
         }
@@ -925,10 +1072,12 @@ impl AppStore {
 
         self.executions.insert(0, exec);
         self.active_handles.insert(exec_id.clone(), started.handle);
-        if open_in_terminal {
-            self.terminal_open = true;
+        if is_quick_command {
+            self.terminal_execution_id = Some(exec_id.clone());
+            if open_in_terminal {
+                self.terminal_open = true;
+            }
         }
-        self.terminal_execution_id = Some(exec_id.clone());
         cx.notify();
 
         let rx = started.rx;
@@ -1070,6 +1219,194 @@ impl AppStore {
         .detach();
     }
 
+    pub fn refresh_services(&mut self, cx: &mut Context<Self>) {
+        if self.services_scanning {
+            return;
+        }
+        self.services_scanning = true;
+        let machines_snapshot: Vec<Machine> = self
+            .machines
+            .iter()
+            .filter(|m| m.is_local() || m.status.is_online())
+            .cloned()
+            .collect();
+        let custom_snapshot = self.custom_services.clone();
+        cx.notify();
+
+        cx.spawn(async move |this, cx| {
+            let scanned = cx
+                .background_executor()
+                .spawn(async move {
+                    let mut all = Vec::new();
+                    for m in &machines_snapshot {
+                        let machine_custom: Vec<CustomService> = custom_snapshot
+                            .iter()
+                            .filter(|s| &s.machine_id == &m.id)
+                            .cloned()
+                            .collect();
+                        if let Ok(mut services) = scan_services_with_custom(m, &machine_custom) {
+                            all.append(&mut services);
+                        }
+                    }
+                    all
+                })
+                .await;
+
+            let _ = this.update(cx, |store, cx| {
+                store.services = scanned;
+                store.services_scanned_at = Some(Utc::now());
+                store.services_scanning = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn save_custom_service(
+        &mut self,
+        service: CustomService,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Err(e) = self.db.upsert_custom_service(&service) {
+            Self::toast_error(format!("Failed to save service: {}", e), window, cx);
+            return;
+        }
+        if let Some(existing) = self.custom_services.iter_mut().find(|s| s.id == service.id) {
+            *existing = service;
+        } else {
+            self.custom_services.push(service);
+        }
+        Self::toast_success("Service saved", window, cx);
+        self.refresh_services(cx);
+        cx.notify();
+    }
+
+    pub fn delete_custom_service(
+        &mut self,
+        service_id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Err(e) = self.db.delete_custom_service(service_id) {
+            Self::toast_error(format!("Failed to delete service: {}", e), window, cx);
+            return;
+        }
+        self.custom_services.retain(|s| s.id != service_id);
+        self.services
+            .retain(|s| s.custom_id.as_deref() != Some(service_id));
+        Self::toast_success("Service deleted", window, cx);
+        cx.notify();
+    }
+
+    pub fn request_delete_custom_service(
+        store: Entity<Self>,
+        service: CustomService,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let machine_name = store
+            .read(cx)
+            .machines
+            .iter()
+            .find(|m| m.id == service.machine_id)
+            .map(|m| m.name.clone())
+            .unwrap_or_else(|| "selected machine".to_string());
+        let description = format!(
+            "Remove service '{}' from '{}'? This only removes it from Servolio and does not stop or uninstall it on the machine.",
+            service.name, machine_name
+        );
+        open_confirm_dialog(
+            format!("Delete Service '{}'?", service.name),
+            description,
+            "Delete Service",
+            true,
+            move |_, window, cx| {
+                let sid = service.id.clone();
+                store.update(cx, |s, cx| {
+                    s.delete_custom_service(&sid, window, cx);
+                });
+            },
+            window,
+            cx,
+        );
+    }
+
+    pub fn toggle_service(&mut self, entry: ServiceEntry, cx: &mut Context<Self>) {
+        let action = if entry.running {
+            ServiceAction::Stop
+        } else {
+            ServiceAction::Start
+        };
+        self.run_service_action(entry, action, cx);
+    }
+
+    pub fn restart_service(&mut self, entry: ServiceEntry, cx: &mut Context<Self>) {
+        self.run_service_action(entry, ServiceAction::Restart, cx);
+    }
+
+    fn run_service_action(
+        &mut self,
+        entry: ServiceEntry,
+        action: ServiceAction,
+        cx: &mut Context<Self>,
+    ) {
+        if !entry.can_toggle() {
+            return;
+        }
+        let key = entry.key();
+        if self.service_pending.contains_key(&key) {
+            return;
+        }
+        let Some(machine) = self
+            .machines
+            .iter()
+            .find(|m| m.id == entry.machine_id)
+            .cloned()
+        else {
+            return;
+        };
+        if !machine.is_local() && !machine.status.is_online() {
+            self.service_errors.insert(
+                key,
+                format!("Machine '{}' is offline. Connect first.", machine.name),
+            );
+            cx.notify();
+            return;
+        }
+
+        self.service_pending.insert(key.clone(), action);
+        self.service_errors.remove(&key);
+        let service_name = entry.name.clone();
+        let key_for_task = key.clone();
+        cx.notify();
+
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move { apply_service_action(&machine, &entry, action) })
+                .await;
+
+            let _ = this.update(cx, |store, cx| {
+                store.service_pending.remove(&key_for_task);
+                match res {
+                    Ok(()) => {
+                        store.service_errors.remove(&key_for_task);
+                    }
+                    Err(err) => {
+                        store.service_errors.insert(
+                            key_for_task.clone(),
+                            format!("Failed to {} {}: {}", action.verb(), service_name, err),
+                        );
+                    }
+                }
+                store.refresh_services(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub fn request_kill_port_process(
         store: Entity<Self>,
         entry: OpenPortEntry,
@@ -1100,20 +1437,18 @@ impl AppStore {
             description,
             "Terminate Process",
             true,
-            move |_, window, cx| {
-                match terminate_port_process(&machine, pid) {
-                    Ok(()) => {
-                        Self::toast_success(
-                            format!("Terminated PID {} on :{}", pid, entry.port),
-                            window,
-                            cx,
-                        );
-                        store.update(cx, |s, cx| {
-                            s.refresh_open_ports(cx);
-                        });
-                    }
-                    Err(e) => Self::toast_error(e, window, cx),
+            move |_, window, cx| match terminate_port_process(&machine, pid) {
+                Ok(()) => {
+                    Self::toast_success(
+                        format!("Terminated PID {} on :{}", pid, entry.port),
+                        window,
+                        cx,
+                    );
+                    store.update(cx, |s, cx| {
+                        s.refresh_open_ports(cx);
+                    });
                 }
+                Err(e) => Self::toast_error(e, window, cx),
             },
             window,
             cx,
@@ -1189,6 +1524,439 @@ impl AppStore {
             .collect()
     }
 
+    pub fn is_command_pinned(&self, cmd_id: &str) -> bool {
+        self.settings
+            .pinned_command_ids
+            .iter()
+            .any(|id| id == cmd_id)
+    }
+
+    /// Commands the Overview Quick-Run section draws from, before pin ordering/filtering.
+    pub fn quick_run_candidates(&self) -> Vec<CommandItem> {
+        let mut base: Vec<&CommandItem> = self
+            .commands
+            .iter()
+            .filter(|c| c.scope == CommandScope::Project)
+            .collect();
+        if base.is_empty() {
+            base = self.commands.iter().collect();
+        }
+        base.into_iter().cloned().collect()
+    }
+
+    /// Overview Quick-Run list: pinned commands first, then the remaining project
+    /// commands (falling back to all saved commands when no project commands exist).
+    pub fn quick_run_commands(&self) -> Vec<CommandItem> {
+        let (pinned, rest): (Vec<CommandItem>, Vec<CommandItem>) = self
+            .quick_run_candidates()
+            .into_iter()
+            .partition(|c| self.is_command_pinned(&c.id));
+
+        let mut ordered: Vec<CommandItem> = pinned;
+        if !self.settings.quick_run_pinned_only {
+            ordered.extend(rest);
+        }
+        ordered
+    }
+
+    pub fn toggle_pinned_command(&mut self, cmd_id: &str, cx: &mut Context<Self>) {
+        match self
+            .settings
+            .pinned_command_ids
+            .iter()
+            .position(|id| id == cmd_id)
+        {
+            Some(pos) => {
+                self.settings.pinned_command_ids.remove(pos);
+            }
+            None => {
+                self.settings.pinned_command_ids.push(cmd_id.to_string());
+            }
+        }
+        let _ = self.db.save_settings(&self.settings);
+        cx.notify();
+    }
+
+    pub fn set_quick_run_pinned_only(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.settings.quick_run_pinned_only = on;
+        let _ = self.db.save_settings(&self.settings);
+        cx.notify();
+    }
+
+    pub fn set_quick_run_limit(&mut self, limit: QuickRunLimit, cx: &mut Context<Self>) {
+        self.settings.quick_run_limit = limit;
+        let _ = self.db.save_settings(&self.settings);
+        cx.notify();
+    }
+
+    pub fn refresh_workflows(&mut self, cx: &mut Context<Self>) {
+        let Some(machine) = self.selected_machine().cloned() else {
+            return;
+        };
+        let machine_id = machine.id.clone();
+        let machine_apps: Vec<Application> = self
+            .applications
+            .iter()
+            .filter(|a| a.machine_id == machine_id)
+            .cloned()
+            .collect();
+
+        self.workflows_loading = true;
+        cx.notify();
+
+        cx.spawn(async move |this, cx| {
+            let discovered = cx
+                .background_executor()
+                .spawn(async move { discover_workflows_for_machine(&machine, &machine_apps) })
+                .await;
+
+            let _ = this.update(cx, |store, cx| {
+                store.workflows.retain(|w| w.machine_id != machine_id);
+                store.workflows.extend(discovered);
+                store.workflows_loading = false;
+
+                if store.selected_workflow_id.as_ref().is_none_or(|id| {
+                    !store
+                        .workflows
+                        .iter()
+                        .any(|w| w.id == *id && w.machine_id == store.selected_machine_id)
+                }) {
+                    store.selected_workflow_id = store
+                        .workflows
+                        .iter()
+                        .find(|w| w.machine_id == store.selected_machine_id)
+                        .map(|w| w.id.clone());
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn upsert_workflow_in_memory(&mut self, wf: WorkflowDefinition, cx: &mut Context<Self>) {
+        if let Some(existing) = self.workflows.iter_mut().find(|w| w.id == wf.id) {
+            *existing = wf.clone();
+        } else {
+            self.workflows.push(wf.clone());
+        }
+        self.selected_workflow_id = Some(wf.id);
+        cx.notify();
+    }
+
+    pub fn save_workflow(
+        &mut self,
+        wf: WorkflowDefinition,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(machine) = self
+            .machines
+            .iter()
+            .find(|m| m.id == wf.machine_id)
+            .cloned()
+        else {
+            Self::toast_error("Target machine not found", window, cx);
+            return;
+        };
+
+        match save_workflow_yaml(&machine, &wf) {
+            Ok(_) => {
+                self.upsert_workflow_in_memory(wf, cx);
+                Self::toast_success("Workflow saved to YAML", window, cx);
+            }
+            Err(e) => {
+                Self::toast_error(format!("Failed to save workflow: {}", e), window, cx);
+            }
+        }
+    }
+
+    pub fn delete_workflow(
+        &mut self,
+        workflow_id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(wf) = self.workflows.iter().find(|w| w.id == workflow_id).cloned() else {
+            return;
+        };
+        let Some(machine) = self
+            .machines
+            .iter()
+            .find(|m| m.id == wf.machine_id)
+            .cloned()
+        else {
+            return;
+        };
+
+        match delete_workflow_file(&machine, &wf.file_path) {
+            Ok(()) => {
+                self.workflows.retain(|w| w.id != workflow_id);
+                self.workflow_runs.remove(workflow_id);
+                if self.selected_workflow_id.as_deref() == Some(workflow_id) {
+                    self.selected_workflow_id = self
+                        .workflows
+                        .iter()
+                        .find(|w| w.machine_id == self.selected_machine_id)
+                        .map(|w| w.id.clone());
+                }
+                Self::toast_success("Workflow deleted", window, cx);
+                cx.notify();
+            }
+            Err(e) => {
+                Self::toast_error(format!("Failed to delete workflow: {}", e), window, cx);
+            }
+        }
+    }
+
+    pub fn run_workflow(
+        &mut self,
+        workflow_id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(wf) = self.workflows.iter().find(|w| w.id == workflow_id).cloned() else {
+            return;
+        };
+        if wf.steps.is_empty() {
+            Self::toast_error("Workflow has no steps to run", window, cx);
+            return;
+        }
+        let Some(machine) = self
+            .machines
+            .iter()
+            .find(|m| m.id == wf.machine_id)
+            .cloned()
+        else {
+            Self::toast_error("Target machine not found", window, cx);
+            return;
+        };
+
+        let total_steps = wf.steps.len();
+        let exec_id = uuid::Uuid::new_v4().to_string();
+        let base_dir = wf.working_dir.clone().unwrap_or_else(|| {
+            if machine.is_local() {
+                dirs::home_dir()
+                    .map(|p| p.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "~".to_string())
+            } else {
+                "~".to_string()
+            }
+        });
+
+        let exec = Execution {
+            id: exec_id.clone(),
+            command_id: Some(wf.id.clone()),
+            command_name: format!("Workflow: {}", wf.name),
+            command_text: format!("{} ({} steps)", wf.display_path, total_steps),
+            machine_id: machine.id.clone(),
+            machine_name: machine.name.clone(),
+            application_id: wf.application_id.clone(),
+            working_dir: base_dir.clone(),
+            status: ExecutionStatus::Running,
+            started_at: Utc::now(),
+            finished_at: None,
+            exit_code: None,
+            duration_ms: None,
+            pid: None,
+            lines: Vec::new(),
+        };
+
+        self.executions.insert(0, exec);
+        self.terminal_open = true;
+        self.terminal_execution_id = Some(exec_id.clone());
+
+        self.workflow_runs.insert(
+            wf.id.clone(),
+            WorkflowRunState {
+                status: WorkflowRunStatus::Running {
+                    current_step: 1,
+                    total_steps,
+                },
+                last_run_at: Some(Utc::now()),
+                last_execution_id: Some(exec_id.clone()),
+                step_statuses: vec![WorkflowStepRunStatus::Pending; total_steps],
+            },
+        );
+        cx.notify();
+
+        let wf_id = wf.id.clone();
+        let exec_id_task = exec_id.clone();
+
+        cx.spawn(async move |this, cx| {
+            let mut overall_failed: Option<(usize, String)> = None;
+
+            for (idx, step) in wf.steps.iter().enumerate() {
+                let step_num = idx + 1;
+                let step_dir = step
+                    .working_dir
+                    .clone()
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or_else(|| base_dir.clone());
+
+                let _ = this.update(cx, |store, cx| {
+                    if let Some(run) = store.workflow_runs.get_mut(&wf_id) {
+                        run.status = WorkflowRunStatus::Running {
+                            current_step: step_num,
+                            total_steps,
+                        };
+                        if let Some(st) = run.step_statuses.get_mut(idx) {
+                            *st = WorkflowStepRunStatus::Running;
+                        }
+                    }
+                    if let Some(e) = store.executions.iter_mut().find(|e| e.id == exec_id_task) {
+                        e.lines.push(OutputLine {
+                            text: format!("=== Step {}/{}: {} ===", step_num, total_steps, step.name),
+                            is_stderr: false,
+                        });
+                        e.lines.push(OutputLine {
+                            text: format!("$ {}", step.run),
+                            is_stderr: false,
+                        });
+                    }
+                    cx.notify();
+                });
+
+                let started = start_command(&machine, &step_dir, &step.run, step.timeout_secs);
+                let started = match started {
+                    Ok(s) => s,
+                    Err(err) => {
+                        let _ = this.update(cx, |store, cx| {
+                            if let Some(run) = store.workflow_runs.get_mut(&wf_id) {
+                                if let Some(st) = run.step_statuses.get_mut(idx) {
+                                    *st = WorkflowStepRunStatus::Failed;
+                                }
+                            }
+                            if let Some(e) =
+                                store.executions.iter_mut().find(|e| e.id == exec_id_task)
+                            {
+                                e.lines.push(OutputLine {
+                                    text: format!("Failed to start step: {}", err),
+                                    is_stderr: true,
+                                });
+                            }
+                            cx.notify();
+                        });
+                        overall_failed = Some((step_num, err));
+                        if step.on_failure == OnFailurePolicy::Abort {
+                            break;
+                        } else {
+                            continue;
+                        }
+                    }
+                };
+
+                let _ = this.update(cx, |store, _| {
+                    store.active_handles.insert(exec_id_task.clone(), started.handle.clone());
+                });
+
+                let mut step_ok = false;
+                let mut step_err = String::new();
+
+                while let Ok(ev) = started.rx.recv().await {
+                    match ev {
+                        ProcessEvent::Started { pid } => {
+                            let _ = this.update(cx, |store, _| {
+                                if let Some(e) =
+                                    store.executions.iter_mut().find(|e| e.id == exec_id_task)
+                                {
+                                    e.pid = Some(pid);
+                                }
+                            });
+                        }
+                        ProcessEvent::Line { is_stderr, text } => {
+                            let _ = this.update(cx, |store, cx| {
+                                if let Some(e) =
+                                    store.executions.iter_mut().find(|e| e.id == exec_id_task)
+                                {
+                                    e.lines.push(OutputLine { text, is_stderr });
+                                }
+                                cx.notify();
+                            });
+                        }
+                        ProcessEvent::Finished {
+                            exit_code,
+                            timed_out,
+                            stopped,
+                            error,
+                            ..
+                        } => {
+                            if let Some(err) = error {
+                                step_err = err;
+                            } else if timed_out {
+                                step_err = "Step timed out".to_string();
+                            } else if stopped {
+                                step_err = "Step stopped".to_string();
+                            } else if exit_code == Some(0) {
+                                step_ok = true;
+                            } else {
+                                step_err = format!(
+                                    "Exited with code {}",
+                                    exit_code.unwrap_or(-1)
+                                );
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                let _ = this.update(cx, |store, cx| {
+                    store.active_handles.remove(&exec_id_task);
+                    if let Some(run) = store.workflow_runs.get_mut(&wf_id) {
+                        if let Some(st) = run.step_statuses.get_mut(idx) {
+                            *st = if step_ok {
+                                WorkflowStepRunStatus::Passed
+                            } else {
+                                WorkflowStepRunStatus::Failed
+                            };
+                        }
+                    }
+                    cx.notify();
+                });
+
+                if !step_ok {
+                    overall_failed = Some((step_num, step_err));
+                    if step.on_failure == OnFailurePolicy::Abort {
+                        let _ = this.update(cx, |store, cx| {
+                            if let Some(run) = store.workflow_runs.get_mut(&wf_id) {
+                                for st in run.step_statuses.iter_mut().skip(idx + 1) {
+                                    *st = WorkflowStepRunStatus::Skipped;
+                                }
+                            }
+                            cx.notify();
+                        });
+                        break;
+                    }
+                }
+            }
+
+            let _ = this.update(cx, |store, cx| {
+                store.active_handles.remove(&exec_id_task);
+                if let Some(run) = store.workflow_runs.get_mut(&wf_id) {
+                    run.last_run_at = Some(Utc::now());
+                    run.status = match &overall_failed {
+                        None => WorkflowRunStatus::Passed,
+                        Some((failed_step, err)) => WorkflowRunStatus::Failed {
+                            failed_step: *failed_step,
+                            error: err.clone(),
+                        },
+                    };
+                }
+                if let Some(e) = store.executions.iter_mut().find(|e| e.id == exec_id_task) {
+                    e.finished_at = Some(Utc::now());
+                    if overall_failed.is_none() {
+                        e.status = ExecutionStatus::Success;
+                        e.exit_code = Some(0);
+                    } else {
+                        e.status = ExecutionStatus::Failed;
+                        e.exit_code = Some(1);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub fn toast_success(msg: impl Into<String>, window: &mut Window, cx: &mut App) {
         window.push_notification(Notification::success(msg.into()), cx);
     }
@@ -1219,9 +1987,7 @@ mod tests {
         });
         let mut store_opt = None;
         let window = cx.open_window(size(px(900.0), px(640.0)), |window, cx| {
-            let store = cx.new(|_| {
-                AppStore::with_db(Database::open_in_memory().unwrap()).unwrap()
-            });
+            let store = cx.new(|_| AppStore::with_db(Database::open_in_memory().unwrap()).unwrap());
             store_opt = Some(store);
             let view = cx.new(|_| DummyView);
             Root::new(view, window, cx)
@@ -1458,5 +2224,59 @@ mod tests {
         };
         let ports = crate::features::machine_ops::scan_open_ports(&local_machine);
         assert!(ports.is_ok());
+    }
+
+    #[gpui::test]
+    fn test_quick_run_pinned_only_stays_recoverable(cx: &mut TestAppContext) {
+        let (store, mut vcx) = setup_test_window(cx);
+        let cmd = |id: &str| CommandItem {
+            id: id.into(),
+            name: id.into(),
+            command: "echo hi".into(),
+            description: None,
+            scope: CommandScope::Global,
+            machine_id: None,
+            application_id: None,
+            working_dir: None,
+            timeout_secs: None,
+            require_confirmation: false,
+            tags: vec![],
+            from_yaml: false,
+            script_path: None,
+            created_at: "2026-01-01T00:00:00Z".into(),
+        };
+
+        vcx.update(|window, cx| {
+            store.update(cx, |s, cx| {
+                s.save_command(cmd("cmd-a"), window, cx);
+                s.save_command(cmd("cmd-b"), window, cx);
+            });
+        });
+        vcx.run_until_parked();
+
+        vcx.update(|_, cx| {
+            let state = store.read(cx);
+            assert_eq!(state.quick_run_candidates().len(), 2);
+            assert_eq!(state.quick_run_commands().len(), 2);
+        });
+
+        // Filtering to pinned-only with nothing pinned is the empty case the overview
+        // must keep actionable instead of hiding the whole section.
+        vcx.update(|_, cx| {
+            store.update(cx, |s, cx| s.set_quick_run_pinned_only(true, cx));
+            assert!(store.read(cx).quick_run_commands().is_empty());
+        });
+
+        // Pinning from the empty state brings the row back and floats it to the top.
+        vcx.update(|_, cx| {
+            store.update(cx, |s, cx| s.toggle_pinned_command("cmd-b", cx));
+            let ids = store
+                .read(cx)
+                .quick_run_commands()
+                .into_iter()
+                .map(|c| c.id)
+                .collect::<Vec<_>>();
+            assert_eq!(ids, vec!["cmd-b".to_string()]);
+        });
     }
 }

@@ -9,12 +9,14 @@ use gpui::{
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::ButtonVariants;
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::theme::ActiveTheme;
 use gpui_kit::component::{Icon, Sizable};
 
-/// Shared command row inside a unified `grouped_list_card` (`CommandsPage` and `ProjectDetailPage`).
-/// Includes the Stitch inline expandable per-command Terminal drawer when an execution exists!
+/// Global command row element inside a unified `grouped_list_card`
+/// (`CommandsPage`, `ProjectDetailPage`, and Overview Quick-Run).
+/// Includes the inline expandable per-command Terminal drawer when an execution exists.
 #[allow(clippy::too_many_arguments)]
 pub fn command_row(
     id_prefix: &'static str,
@@ -23,6 +25,8 @@ pub fn command_row(
     latest_exec: Option<Execution>,
     editable: bool,
     show_scope: bool,
+    context_label: Option<String>,
+    open_in_terminal: bool,
     store: Entity<AppStore>,
     cx: &App,
 ) -> impl IntoElement {
@@ -32,18 +36,21 @@ pub fn command_row(
         .map(|e| e.status.is_running())
         .unwrap_or(false);
     let has_exec = latest_exec.is_some();
+    let is_pinned = store.read(cx).is_command_pinned(&cmd.id);
     let is_term_expanded = has_exec && store.read(cx).is_inline_terminal_expanded(&cmd.id);
 
     let cmd_run = cmd.clone();
     let cmd_edit = cmd.clone();
     let cmd_copy = cmd.command.clone();
     let cmd_id_del = cmd.id.clone();
+    let cmd_id_pin = cmd.id.clone();
     let cmd_id_toggle = cmd.id.clone();
     let cmd_id_hide = cmd.id.clone();
 
     let store_run = store.clone();
     let store_stop = store.clone();
     let store_edit = store.clone();
+    let store_pin = store.clone();
     let store_del = store.clone();
     let store_toggle = store.clone();
     let store_hide = store.clone();
@@ -90,7 +97,20 @@ pub fn command_row(
                                         .child(cmd.name.clone()),
                                 )
                                 .when(show_scope, |el| el.child(scope_badge(cmd.scope, cx)))
+                                .when_some(context_label, |el, label| {
+                                    el.child(subtle_pill(label, cx))
+                                })
                                 .children(cmd.tags.iter().take(3).map(|t| subtle_pill(t.clone(), cx)))
+                                .when_some(cmd.description.clone(), |el, desc| {
+                                    el.child(
+                                        div()
+                                            .min_w_0()
+                                            .text_xs()
+                                            .text_color(pal.on_surface_variant)
+                                            .truncate()
+                                            .child(desc),
+                                    )
+                                })
                                 .when_some(latest_exec.as_ref(), |el, ex| {
                                     if ex.status.is_running() {
                                         let pid_str = ex
@@ -137,17 +157,6 @@ pub fn command_row(
                                                 )),
                                         )
                                     }
-                                })
-                                .when(!has_exec, |el| {
-                                    el.when_some(cmd.description.clone(), |d, desc| {
-                                        d.child(
-                                            div()
-                                                .text_xs()
-                                                .text_color(pal.on_surface_variant)
-                                                .truncate()
-                                                .child(desc),
-                                        )
-                                    })
                                 }),
                         )
                         .child(
@@ -166,21 +175,6 @@ pub fn command_row(
                         .gap_1p5()
                         // Inline Terminal toggle button when command has run
                         .when(has_exec, |el| {
-                            let toggle_bg = if is_term_expanded {
-                                pal.tag_bg
-                            } else {
-                                pal.card
-                            };
-                            let toggle_hover_bg = if is_term_expanded {
-                                pal.surface_highest
-                            } else {
-                                pal.card_hover
-                            };
-                            let toggle_fg = if is_term_expanded {
-                                pal.on_surface
-                            } else {
-                                pal.on_surface_variant
-                            };
                             let chevron = if is_term_expanded {
                                 IconName::ChevronUp
                             } else {
@@ -192,47 +186,33 @@ pub fn command_row(
                                 pal.on_surface_variant
                             };
                             el.child(
-                                div()
-                                    .id(SharedString::from(format!(
-                                        "{}-term-toggle-{}",
-                                        id_prefix, idx
-                                    )))
-                                    .px_2p5()
-                                    .py(px(5.0))
-                                    .rounded(DesignTokens::RADIUS_MD)
-                                    .bg(toggle_bg)
-                                    .border_1()
-                                    .border_color(pal.outline_variant)
-                                    .cursor_pointer()
-                                    .hover(move |s| s.bg(toggle_hover_bg).text_color(pal.on_surface))
-                                    .flex()
-                                    .items_center()
-                                    .gap_1p5()
-                                    .on_click(move |_, _, cx| {
-                                        store_toggle.update(cx, |s, cx| {
-                                            s.toggle_inline_terminal(&cmd_id_toggle, cx);
-                                        });
-                                    })
-                                    .child(
-                                        Icon::new(IconName::SquareTerminal)
-                                            .xsmall()
-                                            .text_color(term_icon_color),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_weight(gpui::FontWeight::MEDIUM)
-                                            .text_color(toggle_fg)
-                                            .child("Terminal"),
-                                    )
-                                    .child(
-                                        Icon::new(chevron)
-                                            .xsmall()
-                                            .text_color(pal.on_surface_variant),
-                                    ),
+                                AppButton::new(SharedString::from(format!(
+                                    "{}-term-toggle-{}",
+                                    id_prefix, idx
+                                )))
+                                .outline()
+                                .sm()
+                                .toggled(is_term_expanded)
+                                .icon(Icon::new(IconName::SquareTerminal).text_color(term_icon_color))
+                                .label("Terminal")
+                                .tooltip(if is_term_expanded {
+                                    "Hide terminal"
+                                } else {
+                                    "Show terminal"
+                                })
+                                .child(
+                                    Icon::new(chevron)
+                                        .xsmall()
+                                        .text_color(pal.on_surface_variant),
+                                )
+                                .on_click(move |_, _, cx| {
+                                    store_toggle.update(cx, |s, cx| {
+                                        s.toggle_inline_terminal(&cmd_id_toggle, cx);
+                                    });
+                                }),
                             )
                         })
-                        // Primary Run button (emerald teal) or Stop button (error container)
+                        // Primary Run button (emerald teal) or Stop button (danger)
                         .when(!is_running, |el| {
                             el.child(
                                 AppButton::new(SharedString::from(format!(
@@ -245,8 +225,14 @@ pub fn command_row(
                                 .label("Run")
                                 .tooltip("Run command")
                                 .on_click(move |_, window, cx| {
+                                    let cmd = cmd_run.clone();
                                     store_run.update(cx, |s, cx| {
-                                        s.run_command_item(&cmd_run, false, window, cx);
+                                        s.run_command_item(
+                                            &cmd,
+                                            open_in_terminal,
+                                            window,
+                                            cx,
+                                        );
                                     });
                                 }),
                             )
@@ -254,52 +240,19 @@ pub fn command_row(
                         .when(is_running, |el| {
                             let ex_id_stop = latest_exec.as_ref().unwrap().id.clone();
                             el.child(
-                                div()
-                                    .id(SharedString::from(format!("{}-stop-{}", id_prefix, idx)))
-                                    .px_3()
-                                    .py(px(5.0))
-                                    .rounded(DesignTokens::RADIUS_MD)
-                                    .bg(pal.error_container)
-                                    .text_color(pal.on_error_container)
-                                    .cursor_pointer()
-                                    .hover(move |s| {
-                                        s.bg(pal.error).text_color(pal.on_error)
-                                    })
-                                    .flex()
-                                    .items_center()
-                                    .gap_1()
-                                    .text_xs()
-                                    .font_weight(gpui::FontWeight::MEDIUM)
-                                    .on_click(move |_, _, cx| {
-                                        store_stop.update(cx, |s, cx| {
-                                            s.stop_execution(&ex_id_stop, cx);
-                                        });
-                                    })
-                                    .child(Icon::new(IconName::Square).xsmall())
-                                    .child("Stop"),
-                            )
-                        })
-                        .when(editable, |el| {
-                            el.child(
                                 AppButton::new(SharedString::from(format!(
-                                    "{}-edit-{}",
+                                    "{}-stop-{}",
                                     id_prefix, idx
                                 )))
-                                .ghost()
-                                .icon_only_sm()
-                                .icon(IconName::Settings2)
-                                .tooltip("Edit command")
-                                .on_click(move |_, window, cx| {
-                                    open_command_dialog(
-                                        store_edit.clone(),
-                                        Some(cmd_edit.clone()),
-                                        cmd_edit.scope,
-                                        cmd_edit.machine_id.clone(),
-                                        cmd_edit.application_id.clone(),
-                                        cmd_edit.working_dir.clone(),
-                                        window,
-                                        cx,
-                                    );
+                                .danger()
+                                .sm()
+                                .icon(IconName::Square)
+                                .label("Stop")
+                                .tooltip("Stop running command")
+                                .on_click(move |_, _, cx| {
+                                    store_stop.update(cx, |s, cx| {
+                                        s.stop_execution(&ex_id_stop, cx);
+                                    });
                                 }),
                             )
                         })
@@ -317,23 +270,76 @@ pub fn command_row(
                                 AppStore::toast_success("Command copied", window, cx);
                             }),
                         )
-                        .when(editable && !is_running, |el| {
+                        .when(editable, |el| {
                             el.child(
                                 AppButton::new(SharedString::from(format!(
-                                    "{}-del-{}",
+                                    "{}-more-{}",
                                     id_prefix, idx
                                 )))
-                                .ghost()
+                                .outline()
                                 .icon_only_sm()
-                                .icon(IconName::Trash)
-                                .tooltip("Delete command")
-                                .on_click(move |_, window, cx| {
-                                    AppStore::request_delete_command(
-                                        store_del.clone(),
-                                        cmd_id_del.clone(),
-                                        window,
-                                        cx,
+                                .icon(IconName::EllipsisVertical)
+                                .tooltip("More actions")
+                                .into_inner()
+                                .dropdown_menu(move |menu, _, _| {
+                                    let cmd_edit_m = cmd_edit.clone();
+                                    let store_edit_m = store_edit.clone();
+                                    let store_pin_m = store_pin.clone();
+                                    let cmd_id_pin_m = cmd_id_pin.clone();
+                                    let store_del_m = store_del.clone();
+                                    let cmd_id_del_m = cmd_id_del.clone();
+
+                                    let mut menu = menu.item(
+                                        PopupMenuItem::new("Edit")
+                                            .icon(IconName::Pencil)
+                                            .on_click(move |_, window, cx| {
+                                                open_command_dialog(
+                                                    store_edit_m.clone(),
+                                                    Some(cmd_edit_m.clone()),
+                                                    cmd_edit_m.scope,
+                                                    cmd_edit_m.machine_id.clone(),
+                                                    cmd_edit_m.application_id.clone(),
+                                                    cmd_edit_m.working_dir.clone(),
+                                                    window,
+                                                    cx,
+                                                );
+                                            }),
                                     );
+                                    menu = menu.item(
+                                        PopupMenuItem::new(if is_pinned {
+                                            "Unpin from Overview"
+                                        } else {
+                                            "Pin to Overview"
+                                        })
+                                        .icon(if is_pinned {
+                                            IconName::PinOff
+                                        } else {
+                                            IconName::Pin
+                                        })
+                                        .on_click(move |_, _, cx| {
+                                            store_pin_m.update(cx, |s, cx| {
+                                                s.toggle_pinned_command(&cmd_id_pin_m, cx);
+                                            });
+                                        }),
+                                    );
+                                    if !is_running {
+                                        menu = menu
+                                            .separator()
+                                            .item(
+                                                PopupMenuItem::new("Delete")
+                                                    .icon(IconName::Trash)
+                                                    .danger()
+                                                    .on_click(move |_, window, cx| {
+                                                        AppStore::request_delete_command(
+                                                            store_del_m.clone(),
+                                                            cmd_id_del_m.clone(),
+                                                            window,
+                                                            cx,
+                                                        );
+                                                    }),
+                                            );
+                                    }
+                                    menu
                                 }),
                             )
                         }),

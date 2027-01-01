@@ -1,13 +1,14 @@
 use crate::app::{AppRoute, AppStore};
-use crate::entities::{CommandScope, MachineStatus};
+use crate::entities::{CommandItem, CommandScope, MachineStatus, QuickRunLimit};
 use crate::shared::theme::{DesignTokens, studio_palette};
 use crate::ui::{
     AppButton, execution_status_badge, grouped_list_card, machine_status_badge, mono_text,
-    page_container, section_header, subtle_pill,
+    page_container, section_header,
 };
+use crate::widgets::command_dialog::open_command_dialog;
 use crate::widgets::machine_dialog::open_machine_dialog;
 use gpui::{
-    Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
+    AnyElement, App, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 use gpui_kit::assets::IconName;
@@ -23,6 +24,166 @@ pub struct OverviewPage {
 impl OverviewPage {
     pub fn new(store: Entity<AppStore>) -> Self {
         Self { store }
+    }
+
+    /// Body of the Quick-Run section when nothing matches the current pin filter.
+    /// Must stay actionable: this section owns the only escape from `Show pinned only`,
+    /// so a hidden body would be a dead end.
+    fn quick_run_empty_state(&self, candidates: Vec<CommandItem>, cx: &App) -> AnyElement {
+        let pal = studio_palette(cx);
+        let store_add = self.store.clone();
+        let store_nav = self.store.clone();
+        let store_pin = self.store.clone();
+        let store_add_menu = self.store.clone();
+        let store_all = self.store.clone();
+        let menu_candidates = candidates.clone();
+
+        let (icon, title, description) = if candidates.is_empty() {
+            (
+                IconName::SquareTerminal,
+                "No Commands Saved",
+                "Add a command once, then pin it here for one-click runs.",
+            )
+        } else {
+            (
+                IconName::Pin,
+                "No Pinned Commands",
+                "Pin any saved command to keep it at the top of this section.",
+            )
+        };
+
+        let actions = if candidates.is_empty() {
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    AppButton::new("ov-qrun-empty-add")
+                        .primary()
+                        .sm()
+                        .icon(IconName::Plus)
+                        .label("Add Command")
+                        .on_click(move |_, window, cx| {
+                            open_command_dialog(
+                                store_add.clone(),
+                                None,
+                                CommandScope::Global,
+                                None,
+                                None,
+                                None,
+                                window,
+                                cx,
+                            );
+                        }),
+                )
+                .child(
+                    AppButton::new("ov-qrun-empty-open")
+                        .outline()
+                        .sm()
+                        .icon(IconName::SquareTerminal)
+                        .label("Open Commands")
+                        .on_click(move |_, _, cx| {
+                            store_nav.update(cx, |s, cx| s.navigate(AppRoute::Commands, cx));
+                        }),
+                )
+                .into_any_element()
+        } else {
+            let pin_menu = AppButton::new("ov-qrun-empty-pin")
+                .primary()
+                .sm()
+                .icon(IconName::Pin)
+                .label("Pin a Command")
+                .dropdown_caret(true)
+                .into_inner()
+                .dropdown_menu(move |menu, _, _| {
+                    let mut menu = menu;
+                    for cmd in menu_candidates.iter().take(12) {
+                        let st = store_pin.clone();
+                        let id = cmd.id.clone();
+                        menu = menu.item(
+                            PopupMenuItem::new(cmd.name.clone())
+                                .icon(IconName::Pin)
+                                .on_click(move |_, _, cx| {
+                                    st.update(cx, |s, cx| s.toggle_pinned_command(&id, cx));
+                                }),
+                        );
+                    }
+                    let st_add = store_add_menu.clone();
+                    menu.separator().item(
+                        PopupMenuItem::new("Add Command…")
+                            .icon(IconName::Plus)
+                            .on_click(move |_, window, cx| {
+                                open_command_dialog(
+                                    st_add.clone(),
+                                    None,
+                                    CommandScope::Global,
+                                    None,
+                                    None,
+                                    None,
+                                    window,
+                                    cx,
+                                );
+                            }),
+                    )
+                });
+
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(pin_menu)
+                .child(
+                    AppButton::new("ov-qrun-empty-show-all")
+                        .outline()
+                        .sm()
+                        .icon(IconName::Zap)
+                        .label("Show All Commands")
+                        .tooltip("Stop filtering this section to pinned commands only")
+                        .on_click(move |_, _, cx| {
+                            store_all.update(cx, |s, cx| s.set_quick_run_pinned_only(false, cx));
+                        }),
+                )
+                .into_any_element()
+        };
+
+        div()
+            .w_full()
+            .px_6()
+            .py_7()
+            .rounded(DesignTokens::RADIUS_LG)
+            .bg(pal.card)
+            .border_1()
+            .border_dashed()
+            .border_color(pal.outline_variant)
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .size(px(32.0))
+                    .rounded(DesignTokens::RADIUS_MD)
+                    .bg(pal.tag_bg)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(Icon::new(icon).small().text_color(pal.on_surface_variant)),
+            )
+            .child(
+                div()
+                    .text_size(px(14.0))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(pal.on_surface)
+                    .child(title),
+            )
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .text_color(pal.on_surface_variant)
+                    .child(description),
+            )
+            .child(div().pt_2().flex().justify_center().child(actions))
+            .into_any_element()
     }
 }
 
@@ -43,26 +204,15 @@ impl Render for OverviewPage {
             .collect::<Vec<_>>();
         let running_count = running.len();
 
-        // Gather quick-run commands (prioritizing project commands, then saved commands)
-        let mut quick_cmds: Vec<_> = state
-            .commands
-            .iter()
-            .filter(|c| c.scope == CommandScope::Project)
-            .cloned()
-            .collect();
-        if quick_cmds.is_empty() {
-            quick_cmds = state.commands.clone();
-        }
+        // Quick-Run Commands honor the per-section customization in `AppSettings`.
+        let quick_cmds = state.quick_run_commands();
         let total_quick_count = quick_cmds.len();
-        let first_proj_for_link = quick_cmds
-            .first()
-            .and_then(|c| c.application_id.as_ref())
-            .and_then(|aid| applications.iter().find(|a| &a.id == aid).cloned())
-            .or_else(|| applications.first().cloned());
+        let quick_run_rows = state.settings.quick_run_limit.rows().unwrap_or(usize::MAX);
+        let quick_run_limit = state.settings.quick_run_limit;
+        let quick_run_pinned_only = state.settings.quick_run_pinned_only;
 
         let store_palette = self.store.clone();
         let store_procs_link = self.store.clone();
-        let store_view_all = self.store.clone();
 
         div()
             .id("global-overview-scroll")
@@ -129,191 +279,102 @@ impl Render for OverviewPage {
                                     ),
                             ),
                     )
-                    // 2. Quick-Run Commands (Grouped Surface)
-                    .when(!quick_cmds.is_empty(), |el| {
-                        let right_link = first_proj_for_link.as_ref().map(|proj| {
-                            let pid = proj.id.clone();
-                            let pname = proj.name.clone();
-                            let st = store_view_all.clone();
-                            div()
-                                .id("ov-view-all-proj")
-                                .cursor_pointer()
-                                .text_size(px(13.0))
-                                .font_weight(gpui::FontWeight::MEDIUM)
-                                .text_color(pal.text_accent)
-                                .hover(|s| s.opacity(0.8))
-                                .on_click(move |_, _, cx| {
-                                    st.update(cx, |s, cx| {
-                                        s.select_application(Some(pid.clone()), true, cx);
-                                    });
-                                })
-                                .child(format!("View all in {} →", pname))
-                                .into_any_element()
-                        });
+                    // 2. Quick-Run Commands (Grouped Surface) — stays visible when the
+                    // pin filter empties it, since its gear menu is the only way to
+                    // leave "Show pinned only".
+                    .child({
+                        let store_gear = self.store.clone();
+                        let customize_menu = AppButton::new("ov-qrun-customize")
+                            .ghost()
+                            .icon_only_sm()
+                            .icon(IconName::Settings2)
+                            .tooltip("Customize this section")
+                            .into_inner()
+                            .dropdown_menu(move |menu, _, _| {
+                                let mut menu = menu
+                                    .item(
+                                        PopupMenuItem::new("Show pinned only")
+                                            .checked(quick_run_pinned_only)
+                                            .on_click({
+                                                let st = store_gear.clone();
+                                                move |_, _, cx| {
+                                                    st.update(cx, |s, cx| {
+                                                        s.set_quick_run_pinned_only(
+                                                            !quick_run_pinned_only,
+                                                            cx,
+                                                        );
+                                                    });
+                                                }
+                                            }),
+                                    )
+                                    .separator();
+                                for &limit in QuickRunLimit::all() {
+                                    let st = store_gear.clone();
+                                    menu = menu.item(
+                                        PopupMenuItem::new(limit.label())
+                                            .checked(limit == quick_run_limit)
+                                            .on_click(move |_, _, cx| {
+                                                st.update(cx, |s, cx| {
+                                                    s.set_quick_run_limit(limit, cx);
+                                                });
+                                            }),
+                                    );
+                                }
+                                menu
+                            });
 
-                        el.child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap(DesignTokens::GAP_SM)
-                                .child(section_header(
-                                    "Quick-Run Commands",
-                                    Some(total_quick_count),
-                                    right_link,
-                                    cx,
-                                ))
-                                .child(
-                                    grouped_list_card(cx).children(
-                                        quick_cmds.into_iter().take(4).enumerate().map(
-                                            |(idx, cmd)| {
-                                                let proj_label = cmd
-                                                    .application_id
-                                                    .as_ref()
-                                                    .and_then(|aid| {
-                                                        applications
-                                                            .iter()
-                                                            .find(|a| &a.id == aid)
-                                                            .map(|a| a.name.clone())
-                                                    })
-                                                    .unwrap_or_else(|| cmd.scope.label().to_string());
-                                                let is_cmd_running = state.executions.iter().any(
-                                                    |e| {
-                                                        e.status.is_running()
-                                                            && e.command_id.as_deref()
-                                                                == Some(&cmd.id)
-                                                    },
-                                                );
-                                                let cmd_run = cmd.clone();
-                                                let store_run = self.store.clone();
-                                                let row_icon = if idx == 0 {
-                                                    IconName::CirclePlay
-                                                } else {
-                                                    IconName::CircleCheck
-                                                };
+                        let header_right = customize_menu;
 
-                                                div()
-                                                    .w_full()
-                                                    .px_6()
-                                                    .py_4()
-                                                    .when(idx > 0, |d| {
-                                                        d.border_t_1()
-                                                            .border_color(pal.outline_variant)
-                                                    })
-                                                    .hover(move |s| s.bg(pal.card_hover))
-                                                    .flex()
-                                                    .items_center()
-                                                    .justify_between()
-                                                    .gap_4()
-                                                    .child(
-                                                        div()
-                                                            .flex_1()
-                                                            .min_w_0()
-                                                            .flex()
-                                                            .items_center()
-                                                            .gap_4()
-                                                            .child(
-                                                                div()
-                                                                    .flex_shrink_0()
-                                                                    .size(px(32.0))
-                                                                    .rounded(DesignTokens::RADIUS_MD)
-                                                                    .bg(pal.tag_bg)
-                                                                    .flex()
-                                                                    .items_center()
-                                                                    .justify_center()
-                                                                    .child(
-                                                                        Icon::new(row_icon)
-                                                                            .small()
-                                                                            .text_color(pal.text_accent),
-                                                                    ),
-                                                            )
-                                                            .child(
-                                                                div()
-                                                                    .flex_1()
-                                                                    .min_w_0()
-                                                                    .flex()
-                                                                    .flex_col()
-                                                                    .gap_1()
-                                                                    .child(
-                                                                        div()
-                                                                            .flex()
-                                                                            .items_center()
-                                                                            .gap_2()
-                                                                            .child(
-                                                                                div()
-                                                                                    .text_size(px(
-                                                                                        15.0,
-                                                                                    ))
-                                                                                    .font_weight(
-                                                                                        gpui::FontWeight::SEMIBOLD,
-                                                                                    )
-                                                                                    .text_color(
-                                                                                        pal.on_surface,
-                                                                                    )
-                                                                                    .truncate()
-                                                                                    .child(
-                                                                                        cmd.name
-                                                                                            .clone(),
-                                                                                    ),
-                                                                            )
-                                                                            .child(subtle_pill(
-                                                                                proj_label, cx,
-                                                                            )),
-                                                                    )
-                                                                    .child(
-                                                                        mono_text(
-                                                                            cmd.command.clone(),
-                                                                            cx,
-                                                                        )
-                                                                        .text_xs()
-                                                                        .text_color(
-                                                                            pal.on_surface_variant,
-                                                                        )
-                                                                        .truncate(),
-                                                                    ),
-                                                            ),
-                                                    )
-                                                    .child(
-                                                        div()
-                                                            .flex_shrink_0()
-                                                            .flex()
-                                                            .items_center()
-                                                            .gap_2()
-                                                            .when(is_cmd_running, |d| {
-                                                                d.child(execution_status_badge(
-                                                                    crate::entities::ExecutionStatus::Running,
-                                                                    cx,
-                                                                ))
-                                                            })
-                                                            .child(
-                                                                AppButton::new((
-                                                                    "ov-qrun", idx,
-                                                                ))
-                                                                .primary()
-                                                                .sm()
-                                                                .icon(IconName::Play)
-                                                                .label("Run")
-                                                                .on_click(
-                                                                    move |_, window, cx| {
-                                                                        store_run.update(
-                                                                            cx,
-                                                                            |s, cx| {
-                                                                                s.run_command_item(
-                                                                                    &cmd_run,
-                                                                                    true,
-                                                                                    window,
-                                                                                    cx,
-                                                                                );
-                                                                            },
-                                                                        );
-                                                                    },
-                                                                ),
-                                                            ),
-                                                    )
-                                            },
-                                        ),
-                                    ),
+                        let body: AnyElement = if quick_cmds.is_empty() {
+                            self.quick_run_empty_state(state.quick_run_candidates(), cx)
+                        } else {
+                            grouped_list_card(cx).children(
+                                quick_cmds.into_iter().take(quick_run_rows).enumerate().map(
+                                    |(idx, cmd)| {
+                                        let proj_label = cmd
+                                            .application_id
+                                            .as_ref()
+                                            .and_then(|aid| {
+                                                applications
+                                                    .iter()
+                                                    .find(|a| &a.id == aid)
+                                                    .map(|a| a.name.clone())
+                                            })
+                                            .unwrap_or_else(|| cmd.scope.label().to_string());
+                                        let latest_exec = state
+                                            .executions
+                                            .iter()
+                                            .find(|e| e.command_id.as_deref() == Some(&cmd.id))
+                                            .cloned();
+                                        crate::ui::command_row(
+                                            "qrun",
+                                            idx,
+                                            cmd,
+                                            latest_exec,
+                                            true,
+                                            false,
+                                            Some(proj_label),
+                                            false,
+                                            self.store.clone(),
+                                            cx,
+                                        )
+                                    },
                                 ),
-                        )
+                            )
+                            .into_any_element()
+                        };
+
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(DesignTokens::GAP_SM)
+                            .child(section_header(
+                                "Quick-Run Commands",
+                                Some(total_quick_count),
+                                Some(header_right.into_any_element()),
+                                cx,
+                            ))
+                            .child(body)
                     })
                     // 3. Machines section
                     .child(
@@ -624,7 +685,7 @@ impl Render for OverviewPage {
                             .flex_col()
                             .gap(DesignTokens::GAP_SM)
                             .child(section_header(
-                                "Running Processes",
+                                "Running Commands",
                                 None,
                                 Some(
                                     div()
@@ -638,7 +699,7 @@ impl Render for OverviewPage {
                                                 s.navigate(AppRoute::Processes, cx);
                                             });
                                         })
-                                        .child("Open Processes →")
+                                        .child("Open Running Commands →")
                                         .into_any_element(),
                                 ),
                                 cx,

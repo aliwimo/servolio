@@ -54,3 +54,32 @@ pub fn match_shortcut_action(ks: &Keystroke, settings: &AppSettings) -> Option<S
     }
     None
 }
+
+/// Formats a stored binding string like `Mod+J` into a compact display label like `⌘J` on macOS.
+pub fn format_shortcut_display(binding: &str) -> String {
+    #[cfg(target_os = "macos")]
+    {
+        binding
+            .split('+')
+            .map(|part| match part.trim().to_ascii_lowercase().as_str() {
+                "mod" | "cmd" | "super" | "platform" => "⌘".to_string(),
+                "shift" => "⇧".to_string(),
+                "alt" | "option" => "⌥".to_string(),
+                "ctrl" | "control" => "⌃".to_string(),
+                other => other.to_uppercase(),
+            })
+            .collect::<Vec<_>>()
+            .join("")
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        binding
+            .split('+')
+            .map(|part| match part.trim().to_ascii_lowercase().as_str() {
+                "mod" => "Ctrl".to_string(),
+                other => other.to_uppercase(),
+            })
+            .collect::<Vec<_>>()
+            .join("+")
+    }
+}

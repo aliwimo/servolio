@@ -5,4 +5,7 @@ pub mod overview;
 pub mod processes;
 pub mod project_detail;
 pub mod projects;
+pub mod services;
 pub mod settings;
+pub mod workflow_editor;
+pub mod workflows;

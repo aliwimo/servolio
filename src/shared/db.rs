@@ -1,6 +1,6 @@
 use crate::entities::{
-    AppSettings, Application, AuthType, CommandItem, CommandScope, Machine, MachineKind,
-    MachineStatus, ProjectType,
+    AppSettings, Application, AuthType, CommandItem, CommandScope, CustomService, Machine,
+    MachineKind, MachineStatus, ProjectType, ServiceManager,
 };
 use chrono::Utc;
 use rusqlite::{Connection, params};
@@ -101,6 +101,21 @@ impl Database {
                     from_yaml INTEGER NOT NULL DEFAULT 0,
                     script_path TEXT,
                     created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS custom_services (
+                    id TEXT PRIMARY KEY,
+                    machine_id TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    description TEXT NOT NULL DEFAULT '',
+                    port INTEGER,
+                    manager TEXT NOT NULL DEFAULT 'custom',
+                    unit TEXT NOT NULL DEFAULT '',
+                    start_command TEXT,
+                    stop_command TEXT,
+                    restart_command TEXT,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (machine_id) REFERENCES machines(id) ON DELETE CASCADE
                 );
 
                 CREATE TABLE IF NOT EXISTS settings (
@@ -224,7 +239,92 @@ impl Database {
             return Err("Cannot delete the local machine".to_string());
         }
         self.conn
+            .execute(
+                "DELETE FROM custom_services WHERE machine_id = ?1",
+                params![id],
+            )
+            .map_err(|e| e.to_string())?;
+        self.conn
             .execute("DELETE FROM machines WHERE id = ?1", params![id])
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn list_custom_services(&self) -> Result<Vec<CustomService>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, machine_id, name, description, port, manager, unit,
+                        start_command, stop_command, restart_command, created_at
+                 FROM custom_services ORDER BY name ASC",
+            )
+            .map_err(|e| e.to_string())?;
+
+        let rows = stmt
+            .query_map([], |row| {
+                let manager_str: String = row.get(5)?;
+                let port: Option<i64> = row.get(4)?;
+                Ok(CustomService {
+                    id: row.get(0)?,
+                    machine_id: row.get(1)?,
+                    name: row.get(2)?,
+                    description: row.get(3)?,
+                    port: port.map(|p| p as u16),
+                    manager: ServiceManager::from_str(&manager_str),
+                    unit: row.get(6)?,
+                    start_command: row.get(7)?,
+                    stop_command: row.get(8)?,
+                    restart_command: row.get(9)?,
+                    created_at: row.get(10)?,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+
+        let mut list = Vec::new();
+        for r in rows {
+            list.push(r.map_err(|e| e.to_string())?);
+        }
+        Ok(list)
+    }
+
+    pub fn upsert_custom_service(&self, s: &CustomService) -> Result<(), String> {
+        self.conn
+            .execute(
+                "INSERT INTO custom_services (
+                    id, machine_id, name, description, port, manager, unit,
+                    start_command, stop_command, restart_command, created_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                 ON CONFLICT(id) DO UPDATE SET
+                    machine_id = excluded.machine_id,
+                    name = excluded.name,
+                    description = excluded.description,
+                    port = excluded.port,
+                    manager = excluded.manager,
+                    unit = excluded.unit,
+                    start_command = excluded.start_command,
+                    stop_command = excluded.stop_command,
+                    restart_command = excluded.restart_command",
+                params![
+                    s.id,
+                    s.machine_id,
+                    s.name,
+                    s.description,
+                    s.port.map(|p| p as i64),
+                    s.manager.as_str(),
+                    s.unit,
+                    s.start_command,
+                    s.stop_command,
+                    s.restart_command,
+                    s.created_at,
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn delete_custom_service(&self, id: &str) -> Result<(), String> {
+        self.conn
+            .execute("DELETE FROM custom_services WHERE id = ?1", params![id])
             .map_err(|e| e.to_string())?;
         Ok(())
     }

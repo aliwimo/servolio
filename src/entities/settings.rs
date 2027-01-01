@@ -30,7 +30,7 @@ impl ShortcutAction {
     pub fn label(&self) -> &'static str {
         match self {
             Self::CommandCenter => "Command Center",
-            Self::ToggleTerminal => "Toggle Quick Terminal",
+            Self::ToggleTerminal => "Focus Quick Command",
             Self::OpenSettings => "Open Settings",
             Self::GoOverview => "Go to Overview",
             Self::AddMachine => "Add Remote Machine",
@@ -64,6 +64,40 @@ pub struct ShortcutBinding {
     pub binding: String,
 }
 
+/// How many Quick-Run Commands rows the overview shows.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum QuickRunLimit {
+    #[default]
+    Four,
+    Six,
+    Eight,
+    All,
+}
+
+impl QuickRunLimit {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Four => "4 rows",
+            Self::Six => "6 rows",
+            Self::Eight => "8 rows",
+            Self::All => "All rows",
+        }
+    }
+
+    pub fn rows(self) -> Option<usize> {
+        match self {
+            Self::Four => Some(4),
+            Self::Six => Some(6),
+            Self::Eight => Some(8),
+            Self::All => None,
+        }
+    }
+
+    pub fn all() -> &'static [QuickRunLimit] {
+        &[Self::Four, Self::Six, Self::Eight, Self::All]
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
     pub theme: ThemePreference,
@@ -74,6 +108,12 @@ pub struct AppSettings {
     #[serde(default)]
     pub show_command_bar: bool,
     pub shortcuts: Vec<ShortcutBinding>,
+    #[serde(default)]
+    pub pinned_command_ids: Vec<String>,
+    #[serde(default)]
+    pub quick_run_pinned_only: bool,
+    #[serde(default)]
+    pub quick_run_limit: QuickRunLimit,
 }
 
 impl Default for AppSettings {
@@ -85,6 +125,9 @@ impl Default for AppSettings {
             auto_connect_remote: false,
             auto_open_terminal: true,
             show_command_bar: false,
+            pinned_command_ids: Vec::new(),
+            quick_run_pinned_only: false,
+            quick_run_limit: QuickRunLimit::default(),
             shortcuts: ShortcutAction::all()
                 .iter()
                 .map(|&action| ShortcutBinding {

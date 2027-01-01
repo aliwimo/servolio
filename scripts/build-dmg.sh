@@ -4,12 +4,23 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-APP_NAME="ServolioRust"
-BIN_NAME="servolio-rust"
+APP_NAME="Servolio"
+BIN_NAME="Servolio"
 BUNDLE_ID="com.servolio.app"
 
 VERSION="${1:-$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "(.*)"/\1/')}"
-ARCH="$(uname -m)"
+TARGET="${TARGET:-}"
+
+if [[ -n "$TARGET" ]]; then
+  ARCH="${TARGET%%-*}"
+  [[ "$ARCH" == "aarch64" ]] && ARCH="arm64"
+  CARGO_ARGS=(--release --target "$TARGET")
+  BIN_PATH="$ROOT_DIR/target/$TARGET/release/$BIN_NAME"
+else
+  ARCH="$(uname -m)"
+  CARGO_ARGS=(--release)
+  BIN_PATH="$ROOT_DIR/target/release/$BIN_NAME"
+fi
 
 DIST_DIR="$ROOT_DIR/dist"
 STAGING_DIR="$ROOT_DIR/target/dmg-staging"
@@ -22,9 +33,8 @@ DMG_NAME="${APP_NAME}-${VERSION}-${ARCH}.dmg"
 DMG_PATH="$DIST_DIR/$DMG_NAME"
 
 echo "==> Building ${APP_NAME} v${VERSION} (${ARCH}) release binary..."
-cargo build --release
+cargo build "${CARGO_ARGS[@]}"
 
-BIN_PATH="$ROOT_DIR/target/release/$BIN_NAME"
 if [[ ! -f "$BIN_PATH" ]]; then
   echo "Error: Release binary not found at $BIN_PATH" >&2
   exit 1

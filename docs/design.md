@@ -1,18 +1,18 @@
 ---
 name: "Servolio Studio"
-description: "A crisp, contemporary macOS-native developer workspace with cool porcelain surfaces, deep emerald teal actions, and soft modern geometry."
+description: "A crisp, contemporary macOS-native developer workspace with cool porcelain surfaces, Graphite Obsidian monochrome actions, and soft modern geometry."
 ---
 
 ## Overview
 
-Servolio Studio is a modern, command-first desktop workspace inspired by contemporary developer tools. It pairs cool porcelain surfaces (`#F7F9FB`) with pure white grouped list containers, subtle hairline dividers, and deep emerald teal (`#0F766E` / `#115E59`) primary actions so developers can scan machines, jump into projects, and run commands with zero friction.
+Servolio Studio is a modern, command-first desktop workspace inspired by contemporary developer tools. It pairs cool porcelain surfaces (`#F7F9FB`) with pure white grouped list containers, subtle hairline dividers, and Graphite Obsidian (`#18181B` / `#27272A`) primary actions so developers can scan machines, jump into projects, and run commands with zero friction.
 
 - **Audience:** Software engineers and devops practitioners managing local repositories and remote SSH hosts.
 - **Design Style:** Contemporary macOS Studio — grouped list surfaces, soft `8px`–`12px` corners, subtle ambient elevation, and crisp monospace command badges.
 
 ## Colors
 
-Cool neutral porcelain (`#F7F9FB`) and pure white (`#FFFFFF`) elevated cards create effortless depth, paired with deep emerald teal (`#0F766E`) for primary run actions and vibrant emerald (`#059669`) reserved strictly for online/running status.
+Cool neutral porcelain (`#F7F9FB`) and pure white (`#FFFFFF`) elevated cards create effortless depth, paired with Graphite Obsidian (`#18181B`) for primary run actions and vibrant emerald (`#059669`) reserved strictly for online/running status.
 
 - **Primary:** Reserved for primary actions (`Run`, `+ Add Command`, `+ Add Machine`) and focused interactive states.
 - **Surface & Containers:** Cool porcelain tonal steps (`surface-container-lowest` `#FFFFFF` for grouped cards and active nav pills, `surface-container-low` `#F2F4F6` for the sidebar and quick terminal bar, `surface-container` `#ECEEF0` for code/command pills).
@@ -20,7 +20,7 @@ Cool neutral porcelain (`#F7F9FB`) and pure white (`#FFFFFF`) elevated cards cre
 
 ```yaml
 colors:
-  accent: "#0D9488"
+  accent: "#52525B"
   success: "#059669"
   success-container: "#ECFDF5"
   on-success-container: "#065F46"
@@ -28,14 +28,14 @@ colors:
   warning-container: "#FFFBEB"
   on-warning-container: "#78350F"
   light:
-    primary: "#0F766E"
+    primary: "#18181B"
     on-primary: "#FFFFFF"
-    primary-container: "#115E59"
-    on-primary-container: "#F0FDFA"
-    secondary: "#466460"
+    primary-container: "#27272A"
+    on-primary-container: "#F4F4F5"
+    secondary: "#52525B"
     on-secondary: "#FFFFFF"
-    secondary-container: "#C5E6E1"
-    on-secondary-container: "#173532"
+    secondary-container: "#F4F4F5"
+    on-secondary-container: "#18181B"
     tertiary: "#7F4025"
     on-tertiary: "#FFFFFF"
     tertiary-container: "#9C573A"
@@ -55,22 +55,22 @@ colors:
     surface-container-high: "#E6E8EA"
     surface-container-highest: "#E0E3E5"
     on-surface: "#191C1E"
-    surface-variant: "#D9E5E2"
+    surface-variant: "#E4E4E7"
     on-surface-variant: "#434655"
     outline: "#737686"
     outline-variant: "#E2E8F0"
     inverse-surface: "#2D3133"
     inverse-on-surface: "#EFF1F3"
-    inverse-primary: "#80D5CB"
+    inverse-primary: "#D4D4D8"
   dark:
-    primary: "#0F766E"
-    on-primary: "#FFFFFF"
-    primary-container: "#064E3B"
-    on-primary-container: "#6EE7B7"
-    secondary: "#115E59"
-    on-secondary: "#FFFFFF"
-    secondary-container: "#1E293B"
-    on-secondary-container: "#CBD5E1"
+    primary: "#F4F4F5"
+    on-primary: "#18181B"
+    primary-container: "#27272A"
+    on-primary-container: "#F4F4F5"
+    secondary: "#A1A1AA"
+    on-secondary: "#18181B"
+    secondary-container: "#27272A"
+    on-secondary-container: "#F4F4F5"
     tertiary: "#F59E0B"
     on-tertiary: "#1C1917"
     tertiary-container: "#451A03"

@@ -1,6 +1,5 @@
 use crate::shared::theme::{DesignTokens, studio_palette};
 use gpui::{App, Div, ParentElement, SharedString, Styled, div, px};
-use gpui_kit::component::theme::ActiveTheme;
 
 /// Shared card surface with crisp elevated background, `1px` hairline border, and soft modern `12px` radius.
 pub fn surface_card(cx: &App) -> Div {
@@ -39,24 +38,6 @@ pub fn page_container() -> Div {
         .flex()
         .flex_col()
         .gap(DesignTokens::GAP_LG)
-}
-
-/// Compact inline monospace command snippet (`$ git status`) with safe truncation.
-#[allow(dead_code)]
-pub fn command_pill(cmd: impl Into<SharedString>, cx: &App) -> Div {
-    let pal = studio_palette(cx);
-    div()
-        .max_w_full()
-        .px_2()
-        .py(px(2.0))
-        .rounded(DesignTokens::RADIUS_SM)
-        .bg(pal.tag_bg)
-        .font_family(cx.theme().mono_font_family.clone())
-        .text_xs()
-        .text_color(pal.on_surface_variant)
-        .overflow_hidden()
-        .truncate()
-        .child(cmd.into())
 }
 
 /// Small muted rectangular tag (`minima-web`, `machine`, `System`) matching Stitch `rounded-sm`.

@@ -1,16 +1,15 @@
 use crate::shared::theme::DesignTokens;
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, FocusHandle, InteractiveElement, Interactivity,
-    IntoElement, ParentElement, RenderOnce, SharedString, StyleRefinement, Styled, Window, px,
+    AnyElement, App, ClickEvent, ElementId, InteractiveElement, Interactivity, IntoElement,
+    ParentElement, RenderOnce, SharedString, StyleRefinement, Styled, Window, px,
 };
 use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariant, ButtonVariants};
-use gpui_kit::component::{Disableable, Icon, Placement, Selectable, Sizable, Size};
+use gpui_kit::component::{Disableable, Icon, Selectable, Sizable, Size};
 use std::ops::{Deref, DerefMut};
 use std::time::Duration;
 
 /// Shared application button element wrapping `gpui-kit`'s `Button`
 /// with Servolio's compact desktop defaults (`.small()` and `DesignTokens::RADIUS_SM`).
-#[allow(dead_code)]
 #[derive(IntoElement)]
 pub struct AppButton {
     inner: Button,
@@ -42,7 +41,6 @@ impl DerefMut for AppButton {
     }
 }
 
-#[allow(dead_code)]
 impl AppButton {
     /// Create a new `AppButton` with consistent compact desktop defaults.
     pub fn new(id: impl Into<ElementId>) -> Self {
@@ -70,17 +68,6 @@ impl AppButton {
             .h_auto()
             .px(px(10.0))
             .py(px(5.0));
-        self
-    }
-
-    /// Larger button with more generous padding.
-    pub fn lg(mut self) -> Self {
-        self.inner = self
-            .inner
-            .with_size(Size::Medium)
-            .h_auto()
-            .px(DesignTokens::GAP_LG)
-            .py(px(10.0));
         self
     }
 
@@ -136,46 +123,11 @@ impl AppButton {
         self
     }
 
-    pub fn tooltip_placement(mut self, placement: Placement) -> Self {
-        self.inner = self.inner.tooltip_placement(placement);
-        self
-    }
-
-    pub fn tooltip_show_delay(mut self, delay: Duration) -> Self {
-        self.inner = self.inner.tooltip_show_delay(delay);
-        self
-    }
-
-    pub fn loading(mut self, loading: bool) -> Self {
-        self.inner = self.inner.loading(loading);
-        self
-    }
-
-    pub fn compact(mut self) -> Self {
-        self.inner = self.inner.compact();
-        self
-    }
-
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.inner = self.inner.on_click(handler);
-        self
-    }
-
-    pub fn on_hover(mut self, handler: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
-        self.inner = self.inner.on_hover(handler);
-        self
-    }
-
-    pub fn loading_icon(mut self, icon: impl Into<Icon>) -> Self {
-        self.inner = self.inner.loading_icon(icon);
-        self
-    }
-
-    pub fn track_focus(mut self, focus_handle: &FocusHandle) -> Self {
-        self.inner = self.inner.track_focus(focus_handle);
         self
     }
 
@@ -186,31 +138,6 @@ impl AppButton {
 
     pub fn toggled(mut self, toggled: bool) -> Self {
         self.inner = self.inner.toggled(toggled);
-        self
-    }
-
-    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.inner = self.inner.accessibility_id(id);
-        self
-    }
-
-    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
-        self.inner = self.inner.accessibility_label(label);
-        self
-    }
-
-    pub fn tab_index(mut self, tab_index: isize) -> Self {
-        self.inner = self.inner.tab_index(tab_index);
-        self
-    }
-
-    pub fn tab_stop(mut self, tab_stop: bool) -> Self {
-        self.inner = self.inner.tab_stop(tab_stop);
-        self
-    }
-
-    pub fn active(mut self, f: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
-        self.inner = self.inner.active(f);
         self
     }
 }

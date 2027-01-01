@@ -1,9 +1,11 @@
 use crate::app::AppStore;
+use crate::app::shortcuts::format_shortcut_display;
+use crate::entities::ShortcutAction;
 use crate::shared::theme::{DesignTokens, studio_palette};
 use crate::ui::{AppButton, AppInput, execution_status_badge, mono_text};
 use gpui::{
-    AppContext, ClipboardItem, Context, Entity, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, Render, Styled, Window, div, prelude::FluentBuilder as _, px,
+    AppContext, ClipboardItem, Context, Entity, Focusable, InteractiveElement, IntoElement,
+    KeyDownEvent, ParentElement, Render, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::ButtonVariants;
@@ -11,22 +13,30 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::theme::ActiveTheme;
 
-/// Sticky Bottom Quick Terminal Bar (`bg-surface-container-low`, `px-32px`, `py-8px`)
-/// matching Servolio Studio Stitch screens:
-/// - Pure-white bordered input with emerald `$` prompt
-/// - Pure-white target badge (`local · Local Machine` or `Local Machine · ~/path`)
-/// - Emerald teal `Run` button + secondary `Output` / `Hide` button
+/// Sticky Bottom Quick Command Bar (`bg-surface-container-low`, `px-32px`, `py-8px`):
+/// - Pure-white rounded input container with emerald `$` prompt, dynamic target placeholder,
+///   inline `⌘J` focus shortcut pill, and compact emerald teal return button
+/// - Square outline terminal toggle button to expand/collapse live output drawer
 pub struct QuickTerminal {
     store: Entity<AppStore>,
     input_state: Entity<InputState>,
+    last_placeholder: String,
 }
 
 impl QuickTerminal {
     pub fn new(store: Entity<AppStore>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let input_state = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("Run a shell command... (e.g. git status)")
-        });
-        Self { store, input_state }
+        let initial_placeholder = "Quick command on Local Machine...".to_string();
+        let placeholder_clone = initial_placeholder.clone();
+        let input_state = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder_clone));
+        Self {
+            store,
+            input_state,
+            last_placeholder: initial_placeholder,
+        }
+    }
+
+    pub fn focus_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.input_state.focus_handle(cx).focus(window, cx);
     }
 
     fn run_current(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -44,23 +54,20 @@ impl QuickTerminal {
 }
 
 impl Render for QuickTerminal {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let pal = studio_palette(cx);
         let state = self.store.read(cx);
         let machine = state.selected_machine();
         let machine_name = machine
             .map(|m| m.name.clone())
             .unwrap_or_else(|| "Local Machine".to_string());
-        let target_label = if let Some(app) = state.selected_application() {
-            format!("{} · {}", machine_name, app.display_path())
+        let placeholder = if let Some(app) = state.selected_application() {
+            format!("Quick command on {} · {}...", machine_name, app.name)
         } else {
-            let kind = if machine.map(|m| m.is_local()).unwrap_or(true) {
-                "local"
-            } else {
-                "ssh"
-            };
-            format!("{} · {}", kind, machine_name)
+            format!("Quick command on {}...", machine_name)
         };
+        let shortcut_label =
+            format_shortcut_display(&state.settings.shortcut_for(ShortcutAction::ToggleTerminal));
 
         let is_open = state.terminal_open;
         let active_exec = state
@@ -68,6 +75,13 @@ impl Render for QuickTerminal {
             .as_ref()
             .and_then(|id| state.executions.iter().find(|e| &e.id == id))
             .cloned();
+
+        if placeholder != self.last_placeholder {
+            self.last_placeholder = placeholder.clone();
+            self.input_state.update(cx, |s, cx| {
+                s.set_placeholder(placeholder, window, cx);
+            });
+        }
 
         let store_toggle = self.store.clone();
         let store_stop = self.store.clone();
@@ -254,23 +268,25 @@ impl Render for QuickTerminal {
                     .py_2()
                     .flex()
                     .items_center()
-                    .gap_3()
+                    .gap_2()
                     .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
                         if ev.keystroke.key == "enter" && !ev.keystroke.modifiers.modified() {
                             this.run_current(window, cx);
                         }
                     }))
-                    // Bordered input box with emerald `$` prompt
+                    // Unified white input pill with `$` prompt, `⌘J` badge, and inline run button
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
-                            .px_3()
+                            .pl_3()
+                            .pr_1p5()
                             .py_1()
-                            .rounded(DesignTokens::RADIUS_MD)
+                            .rounded(DesignTokens::RADIUS_LG)
                             .bg(pal.card)
                             .border_1()
                             .border_color(pal.outline_variant)
+                            .shadow_xs()
                             .flex()
                             .items_center()
                             .gap_2()
@@ -286,43 +302,37 @@ impl Render for QuickTerminal {
                                     .min_w_0()
                                     .font_family(cx.theme().mono_font_family.clone())
                                     .child(AppInput::new(&self.input_state).ghost()),
-                            ),
-                    )
-                    // Target machine & directory pill
-                    .child(
-                        div()
-                            .flex_shrink_0()
-                            .px_2p5()
-                            .py_1p5()
-                            .rounded(DesignTokens::RADIUS_MD)
-                            .bg(pal.card)
-                            .border_1()
-                            .border_color(pal.outline_variant)
-                            .max_w(px(260.0))
-                            .truncate()
+                            )
                             .child(
-                                mono_text(target_label, cx)
-                                    .text_xs()
-                                    .text_color(pal.on_surface_variant),
+                                div()
+                                    .flex_shrink_0()
+                                    .px_2()
+                                    .py(px(2.0))
+                                    .rounded(DesignTokens::RADIUS_SM)
+                                    .bg(pal.tag_bg)
+                                    .child(
+                                        mono_text(shortcut_label, cx)
+                                            .text_xs()
+                                            .text_color(pal.on_surface_variant),
+                                    ),
+                            )
+                            .child(
+                                AppButton::new("quick-run-btn")
+                                    .primary()
+                                    .icon_only_sm()
+                                    .icon(IconName::CornerDownLeft)
+                                    .tooltip("Run command (Enter)")
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.run_current(window, cx);
+                                    })),
                             ),
                     )
-                    .child(
-                        AppButton::new("quick-run-btn")
-                            .primary()
-                            .sm()
-                            .icon(IconName::Play)
-                            .label("Run")
-                            .tooltip("Run command")
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.run_current(window, cx);
-                            })),
-                    )
+                    // Square outline button to toggle terminal output drawer
                     .child(
                         AppButton::new("quick-term-collapse")
                             .outline()
-                            .sm()
+                            .icon_only()
                             .icon(IconName::SquareTerminal)
-                            .label(if is_open { "Hide" } else { "Output" })
                             .tooltip(if is_open {
                                 "Hide terminal output"
                             } else {
