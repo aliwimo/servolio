@@ -1,4 +1,4 @@
-use crate::entities::{EnvEditorMode, EnvEntry, EnvFileMeta, EnvFileStatus, Machine};
+use crate::entities::{EnvEntry, EnvFileMeta, EnvFileStatus, Machine};
 use crate::shared::ssh::{
     build_ssh_command, expand_tilde, read_machine_file, shell_escape, write_machine_file,
 };
@@ -343,9 +343,6 @@ pub fn create_env_file(
     write_machine_file(machine, &full_path, initial_content)?;
     Ok(full_path)
 }
-
-#[allow(dead_code)]
-pub fn _keep_mode_used(_m: EnvEditorMode) {}
 
 #[cfg(test)]
 mod tests {

@@ -7,7 +7,6 @@ use gpui_kit::component::theme::ActiveTheme;
 use std::rc::Rc;
 
 /// Shared application toggle switch matching Servolio's compact pill switch style.
-#[allow(dead_code)]
 #[derive(IntoElement)]
 pub struct AppToggle {
     id: ElementId,
@@ -22,7 +21,6 @@ impl From<AppToggle> for AnyElement {
     }
 }
 
-#[allow(dead_code)]
 impl AppToggle {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {

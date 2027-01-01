@@ -35,7 +35,6 @@ pub enum AppRoute {
     Projects,
     ProjectDetail(String),
     Commands,
-    Workflows,
     WorkflowEditor,
     OpenPorts,
     Services,
@@ -326,20 +325,16 @@ impl AppStore {
     pub fn navigate(&mut self, route: AppRoute, cx: &mut Context<Self>) {
         let should_scan_ports = matches!(route, AppRoute::OpenPorts);
         let should_scan_services = matches!(route, AppRoute::Services);
-        let should_scan_workflows = matches!(route, AppRoute::Workflows);
         if let AppRoute::ProjectDetail(ref id) = route {
             self.selected_application_id = Some(id.clone());
-        } else if !matches!(route, AppRoute::Commands) {
-            if matches!(
-                route,
-                AppRoute::Overview
-                    | AppRoute::MachineOverview
-                    | AppRoute::Workflows
-                    | AppRoute::OpenPorts
-                    | AppRoute::Services
-            ) {
-                self.selected_application_id = None;
-            }
+        } else if matches!(
+            route,
+            AppRoute::Overview
+                | AppRoute::MachineOverview
+                | AppRoute::OpenPorts
+                | AppRoute::Services
+        ) {
+            self.selected_application_id = None;
         }
         self.route = route;
         if should_scan_ports {
@@ -347,9 +342,6 @@ impl AppStore {
         }
         if should_scan_services {
             self.refresh_services(cx);
-        }
-        if should_scan_workflows {
-            self.refresh_workflows(cx);
         }
         cx.notify();
     }
@@ -1639,20 +1631,6 @@ impl AppStore {
             });
         })
         .detach();
-    }
-
-    pub fn workflows_for_machine(&self, machine_id: &str) -> Vec<&WorkflowDefinition> {
-        self.workflows
-            .iter()
-            .filter(|w| w.machine_id == machine_id)
-            .collect()
-    }
-
-    pub fn workflows_for_project(&self, app_id: &str) -> Vec<&WorkflowDefinition> {
-        self.workflows
-            .iter()
-            .filter(|w| w.application_id.as_deref() == Some(app_id))
-            .collect()
     }
 
     pub fn upsert_workflow_in_memory(&mut self, wf: WorkflowDefinition, cx: &mut Context<Self>) {

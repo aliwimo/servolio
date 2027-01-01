@@ -147,34 +147,9 @@ pub fn save_workflow_yaml(machine: &Machine, wf: &WorkflowDefinition) -> Result<
     Ok(yaml)
 }
 
-/// Writes raw YAML text to disk after validating it parses cleanly.
-pub fn save_raw_workflow_yaml(
-    machine: &Machine,
-    wf: &WorkflowDefinition,
-    app: Option<&Application>,
-    raw_yaml: &str,
-) -> Result<WorkflowDefinition, String> {
-    let parsed = parse_workflow_yaml(
-        raw_yaml,
-        wf.scope,
-        &wf.machine_id,
-        app,
-        wf.file_path.clone(),
-        wf.display_path.clone(),
-    )?;
-    write_machine_file(machine, &wf.file_path, raw_yaml)?;
-    Ok(parsed)
-}
-
 /// Deletes a workflow YAML file from the machine.
 pub fn delete_workflow_file(machine: &Machine, file_path: &str) -> Result<(), String> {
     delete_machine_file(machine, file_path)
-}
-
-/// Reads the raw YAML contents of a workflow file (or falls back to serialized struct).
-pub fn read_workflow_raw_yaml(machine: &Machine, wf: &WorkflowDefinition) -> String {
-    read_machine_file(machine, &wf.file_path)
-        .unwrap_or_else(|_| serialize_workflow_yaml(wf).unwrap_or_default())
 }
 
 /// Discovers all machine-based and project-based workflows for a given machine.

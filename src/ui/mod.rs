@@ -3,7 +3,6 @@ pub mod button;
 pub mod card;
 pub mod command_row;
 pub mod confirm_dialog;
-pub mod dropdown;
 pub mod empty_state;
 pub mod form_field;
 pub mod input;
@@ -18,8 +17,6 @@ pub use card::{
 };
 pub use command_row::command_row;
 pub use confirm_dialog::open_confirm_dialog;
-#[allow(unused_imports)]
-pub use dropdown::AppDropdown;
 pub use empty_state::empty_state;
 pub use form_field::form_field;
 pub use input::AppInput;

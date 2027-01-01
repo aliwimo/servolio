@@ -294,29 +294,6 @@ impl Render for ContextHeader {
                                             .text_color(pal.on_surface_variant),
                                     ),
                             ),
-                        AppRoute::Workflows => {
-                            let m_name = selected_machine
-                                .as_ref()
-                                .map(|m| m.name.clone())
-                                .unwrap_or_else(|| "Local Machine".to_string());
-                            left.child(
-                                div()
-                                    .text_size(px(20.0))
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .text_color(pal.on_surface)
-                                    .child("Workflows"),
-                            )
-                            .child(
-                                div()
-                                    .px_2()
-                                    .py(px(2.0))
-                                    .rounded(DesignTokens::RADIUS_SM)
-                                    .bg(pal.tag_bg)
-                                    .text_xs()
-                                    .text_color(pal.on_surface_variant)
-                                    .child(m_name),
-                            )
-                        }
                         AppRoute::WorkflowEditor => left
                             .child(
                                 div()
@@ -863,29 +840,6 @@ impl Render for ContextHeader {
                                     }),
                             )
                         }
-                        AppRoute::Workflows => right
-                            .child(
-                                AppButton::new("hdr-wf-refresh")
-                                    .outline()
-                                    .icon(IconName::RefreshCw)
-                                    .label("Refresh")
-                                    .on_click(move |_, _, cx| {
-                                        store_refresh_wf.update(cx, |s, cx| {
-                                            s.refresh_workflows(cx);
-                                        });
-                                    }),
-                            )
-                            .child(
-                                AppButton::new("hdr-wf-new")
-                                    .primary()
-                                    .icon(IconName::Plus)
-                                    .label("New Workflow")
-                                    .on_click(move |_, _, cx| {
-                                        store_add_wf.update(cx, |s, cx| {
-                                            s.open_workflow_editor(None, false, None, cx);
-                                        });
-                                    }),
-                            ),
                         AppRoute::WorkflowEditor => right
                             .child(
                                 AppButton::new("hdr-wfe-cancel")

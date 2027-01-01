@@ -31,7 +31,6 @@ pub struct ServolioShell {
     projects_page: Entity<ProjectsPage>,
     project_detail_page: Entity<ProjectDetailPage>,
     commands_page: Entity<CommandsPage>,
-    workflows_page: Entity<WorkflowsPage>,
     workflow_editor_page: Entity<WorkflowEditorPage>,
     open_ports_page: Entity<OpenPortsPage>,
     services_page: Entity<ServicesPage>,
@@ -107,7 +106,6 @@ impl ServolioShell {
             projects_page,
             project_detail_page,
             commands_page,
-            workflows_page,
             workflow_editor_page,
             open_ports_page,
             services_page,
@@ -259,9 +257,6 @@ impl Render for ServolioShell {
                                         }
                                         AppRoute::Commands => {
                                             self.commands_page.clone().into_any_element()
-                                        }
-                                        AppRoute::Workflows => {
-                                            self.workflows_page.clone().into_any_element()
                                         }
                                         AppRoute::WorkflowEditor => {
                                             self.workflow_editor_page.clone().into_any_element()

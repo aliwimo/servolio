@@ -5,10 +5,8 @@ use gpui_kit::component::theme::{Theme, ThemeMode};
 /// Consistent desktop layout, geometry, and color tokens derived from `docs/design.md` ("Servolio Studio").
 /// All screens and shared `src/ui/` components use these constants alongside `cx.theme()` tokens
 /// so there is a single unified styling system across light and dark modes.
-#[allow(dead_code)]
 pub struct DesignTokens;
 
-#[allow(dead_code)]
 impl DesignTokens {
     // Unified Split Canvas layout & spacing (`docs/design.md`)
     pub const HEADER_HEIGHT: Pixels = px(56.0);
@@ -17,7 +15,6 @@ impl DesignTokens {
     pub const CARD_PADDING_X: Pixels = px(20.0);
     pub const CARD_PADDING_Y: Pixels = px(16.0);
 
-    pub const GUTTER_XS: Pixels = px(4.0);
     pub const GAP_SM: Pixels = px(8.0);
     pub const GAP_MD: Pixels = px(16.0);
     pub const GAP_LG: Pixels = px(24.0);
@@ -36,10 +33,6 @@ impl DesignTokens {
     pub const BRAND_ICON_SIZE: Pixels = px(28.0);
     pub const ICON_MD: Pixels = px(16.0);
     pub const AVATAR_SIZE: Pixels = px(36.0);
-    pub const STATUS_DOT: Pixels = px(8.0);
-
-    // Pill / tag padding
-    pub const PILL_PADDING_Y: Pixels = px(2.0);
 
     // Dialog widths
     pub const DIALOG_WIDTH_SM: Pixels = px(480.0);
@@ -52,7 +45,6 @@ impl DesignTokens {
 }
 
 /// Resolved semantic surface & status tokens for Servolio Studio (`docs/design.md`).
-#[allow(dead_code)]
 #[derive(Clone, Copy)]
 pub struct StudioPalette {
     pub is_dark: bool,
@@ -61,7 +53,6 @@ pub struct StudioPalette {
     pub surface_low: Hsla,
     pub surface_container: Hsla,
     pub surface_high: Hsla,
-    pub surface_highest: Hsla,
     /// Elevated surface for grouped cards, inputs, and active navigation pills:
     /// `surface-container-lowest` (`#FFFFFF`) in Light mode, `surface-container` (`#161A23`) in Dark mode.
     pub card: Hsla,
@@ -76,13 +67,9 @@ pub struct StudioPalette {
     pub outline: Hsla,
     pub outline_variant: Hsla,
     pub primary: Hsla,
-    pub primary_container: Hsla,
-    pub on_primary_container: Hsla,
     pub on_primary: Hsla,
     /// High-contrast monochrome text/icon accent (`primary` `#18181B` in Light mode, `primary` `#F4F4F5` in Dark mode).
     pub text_accent: Hsla,
-    pub secondary: Hsla,
-    pub accent: Hsla,
     pub success: Hsla,
     pub success_container: Hsla,
     pub on_success_container: Hsla,
@@ -90,7 +77,6 @@ pub struct StudioPalette {
     pub warning_container: Hsla,
     pub on_warning_container: Hsla,
     pub error: Hsla,
-    pub on_error: Hsla,
     pub error_container: Hsla,
     pub on_error_container: Hsla,
 }
@@ -106,7 +92,6 @@ pub fn studio_palette(cx: &App) -> StudioPalette {
             surface_low: hex(0xF2F4F6),
             surface_container: hex(0xECEEF0),
             surface_high: hex(0xE6E8EA),
-            surface_highest: hex(0xE0E3E5),
             card: hex(0xFFFFFF),
             card_hover: hex(0xF2F4F6),
             tag_bg: hex(0xECEEF0),
@@ -115,12 +100,8 @@ pub fn studio_palette(cx: &App) -> StudioPalette {
             outline: hex(0x737686),
             outline_variant: hex(0xE2E8F0),
             primary: hex(0x18181B),
-            primary_container: hex(0x27272A),
-            on_primary_container: hex(0xF4F4F5),
             on_primary: hex(0xFFFFFF),
             text_accent: hex(0x18181B),
-            secondary: hex(0x52525B),
-            accent: hex(0x52525B),
             success: hex(0x059669),
             success_container: hex(0xECFDF5),
             on_success_container: hex(0x065F46),
@@ -128,7 +109,6 @@ pub fn studio_palette(cx: &App) -> StudioPalette {
             warning_container: hex(0xFFFBEB),
             on_warning_container: hex(0x78350F),
             error: hex(0xBA1A1A),
-            on_error: hex(0xFFFFFF),
             error_container: hex(0xFFDAD6),
             on_error_container: hex(0x93000A),
         }
@@ -140,7 +120,6 @@ pub fn studio_palette(cx: &App) -> StudioPalette {
             surface_low: hex(0x10131A),
             surface_container: hex(0x161A23),
             surface_high: hex(0x1F2430),
-            surface_highest: hex(0x282E3D),
             card: hex(0x161A23),
             card_hover: hex(0x1F2430),
             tag_bg: hex(0x1F2430),
@@ -149,12 +128,8 @@ pub fn studio_palette(cx: &App) -> StudioPalette {
             outline: hex(0x71717A),
             outline_variant: hex(0x262B36),
             primary: hex(0xF4F4F5),
-            primary_container: hex(0x27272A),
-            on_primary_container: hex(0xF4F4F5),
             on_primary: hex(0x18181B),
             text_accent: hex(0xF4F4F5),
-            secondary: hex(0xA1A1AA),
-            accent: hex(0x52525B),
             success: hex(0x059669),
             success_container: hex(0x064E3B),
             on_success_container: hex(0x6EE7B7),
@@ -162,7 +137,6 @@ pub fn studio_palette(cx: &App) -> StudioPalette {
             warning_container: hex(0x451A03),
             on_warning_container: hex(0xFDE68A),
             error: hex(0xF87171),
-            on_error: hex(0x450A0A),
             error_container: hex(0x7F1D1D),
             on_error_container: hex(0xFECACA),
         }
@@ -359,7 +333,6 @@ mod tests {
             assert_eq!(dark.surface_low, hex(0x10131A));
             assert_eq!(dark.surface_container, hex(0x161A23));
             assert_eq!(dark.surface_high, hex(0x1F2430));
-            assert_eq!(dark.surface_highest, hex(0x282E3D));
             assert_eq!(dark.card, hex(0x161A23));
             assert_eq!(dark.card_hover, hex(0x1F2430));
             assert_eq!(dark.tag_bg, hex(0x1F2430));
@@ -369,11 +342,7 @@ mod tests {
             assert_eq!(dark.outline_variant, hex(0x262B36));
             assert_eq!(dark.primary, hex(0xF4F4F5));
             assert_eq!(dark.on_primary, hex(0x18181B));
-            assert_eq!(dark.primary_container, hex(0x27272A));
-            assert_eq!(dark.on_primary_container, hex(0xF4F4F5));
             assert_eq!(dark.text_accent, hex(0xF4F4F5));
-            assert_eq!(dark.secondary, hex(0xA1A1AA));
-            assert_eq!(dark.accent, hex(0x52525B));
             assert_eq!(dark.error, hex(0xF87171));
             assert_eq!(dark.error_container, hex(0x7F1D1D));
             assert_eq!(dark.on_error_container, hex(0xFECACA));
@@ -391,10 +360,6 @@ mod tests {
             assert_eq!(light.card, hex(0xFFFFFF));
             assert_eq!(light.surface_low, hex(0xF2F4F6));
             assert_eq!(light.primary, hex(0x18181B));
-            assert_eq!(light.primary_container, hex(0x27272A));
-            assert_eq!(light.on_primary_container, hex(0xF4F4F5));
-            assert_eq!(light.secondary, hex(0x52525B));
-            assert_eq!(light.accent, hex(0x52525B));
             assert_eq!(light.text_accent, hex(0x18181B));
             assert_eq!(cx.theme().button_primary, hex(0x18181B));
             assert_eq!(cx.theme().button_primary_hover, hex(0x27272A));
