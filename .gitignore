@@ -1,4 +1,6 @@
 /target
 /dist
 .servolio
-
+.code
+.idea
+.agent
