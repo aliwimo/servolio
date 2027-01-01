@@ -31,8 +31,8 @@ fn main() {
             cx.on_action(|_: &Quit, cx| cx.quit());
             cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
             cx.set_menus(vec![Menu {
-                name: "ServolioRust".into(),
-                items: vec![MenuItem::action("Quit ServolioRust", Quit)],
+                name: "Servolio".into(),
+                items: vec![MenuItem::action("Quit Servolio", Quit)],
                 disabled: false,
             }]);
 

@@ -3,6 +3,27 @@
 version = 4
 
 [[package]]
+name = "Servolio"
+version = "0.1.0"
+dependencies = [
+ "async-channel",
+ "chrono",
+ "dirs 5.0.1",
+ "gpui",
+ "gpui-kit",
+ "gpui_platform",
+ "libc",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "uuid",
+]
+
+[[package]]
 name = "accesskit"
 version = "0.24.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6563,27 +6584,6 @@ dependencies = [
  "ryu",
  "serde",
  "unsafe-libyaml",
-]
-
-[[package]]
-name = "servolio-rust"
-version = "0.1.0"
-dependencies = [
- "async-channel",
- "chrono",
- "dirs 5.0.1",
- "gpui",
- "gpui-kit",
- "gpui_platform",
- "libc",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "rusqlite",
- "serde",
- "serde_json",
- "serde_yaml",
- "uuid",
 ]
 
 [[package]]

@@ -65,7 +65,7 @@ cargo test
 ./scripts/build-dmg.sh
 ```
 
-This builds the release binary, generates `AppIcon.icns`, packages and ad-hoc signs `ServolioRust.app`, and outputs a compressed `.dmg` and `.sha256` checksum into `dist/`.
+This builds the release binary, generates `AppIcon.icns`, packages and ad-hoc signs `Servolio.app`, and outputs a compressed `.dmg` and `.sha256` checksum into `dist/`.
 
 ---
 

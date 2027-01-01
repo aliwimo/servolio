@@ -4,8 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-APP_NAME="ServolioRust"
-BIN_NAME="servolio-rust"
+APP_NAME="Servolio"
+BIN_NAME="Servolio"
 BUNDLE_ID="com.servolio.app"
 
 VERSION="${1:-$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "(.*)"/\1/')}"
