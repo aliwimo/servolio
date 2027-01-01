@@ -1,4 +1,5 @@
 use crate::app::{AppRoute, AppStore};
+use crate::entities::{Machine, MachineStatus};
 use crate::shared::theme::{DesignTokens, studio_palette};
 use crate::ui::{
     AppButton, empty_state, grouped_list_card, mono_text, page_container, project_card,
@@ -6,13 +7,15 @@ use crate::ui::{
 };
 use crate::widgets::project_dialog::open_project_dialog;
 use gpui::{
-    App, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px, relative,
+    App, Context, Entity, HighlightStyle, InteractiveElement, IntoElement, ParentElement, Render,
+    StatefulInteractiveElement, Styled, StyledText, Window, div, prelude::FluentBuilder as _, px,
+    relative,
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{Icon, Sizable};
+use gpui_kit::component::theme::ActiveTheme;
+use gpui_kit::component::{Disableable, Icon, Sizable};
 
 pub struct MachineOverviewPage {
     store: Entity<AppStore>,
@@ -145,6 +148,87 @@ impl MachineOverviewPage {
             format!("{} B/s", bytes_per_sec)
         }
     }
+
+    /// Gate shown in place of telemetry, monitoring and projects for a remote machine that
+    /// is not connected: everything it reports needs a live SSH session.
+    fn disconnected_state(&self, machine: &Machine, cx: &App) -> impl IntoElement {
+        let pal = studio_palette(cx);
+        let store_connect = self.store.clone();
+        let mid_connect = machine.id.clone();
+        let is_connecting = matches!(machine.status, MachineStatus::Connecting);
+        let prefix = "Connect to ";
+        let target = machine.display_target();
+        let target_range = prefix.len()..prefix.len() + target.len();
+
+        div()
+            .max_w(px(440.0))
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(DesignTokens::GAP_MD)
+            .child(
+                div()
+                    .size(px(56.0))
+                    .rounded(DesignTokens::RADIUS_LG)
+                    .bg(pal.tag_bg)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        Icon::new(IconName::Link2Off)
+                            .large()
+                            .text_color(pal.on_surface_variant),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(px(20.0))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(pal.on_surface)
+                    .child("Machine disconnected"),
+            )
+            .child(
+                div()
+                    .text_size(px(14.0))
+                    .line_height(px(22.0))
+                    .text_color(pal.on_surface_variant)
+                    .text_center()
+                    .child(
+                        StyledText::new(format!(
+                            "Connect to {target} to access its overview, projects, and commands."
+                        ))
+                        .with_highlights([(
+                            target_range.clone(),
+                            HighlightStyle {
+                                color: Some(pal.on_surface),
+                                ..Default::default()
+                            },
+                        )])
+                        .with_font_family_overrides([(
+                            target_range,
+                            cx.theme().mono_font_family.clone(),
+                        )]),
+                    ),
+            )
+            .child(
+                div().pt_2().child(
+                    AppButton::new("mo-conn-connect")
+                        .primary()
+                        .icon(IconName::PlugZap)
+                        .label(if is_connecting {
+                            "Connecting..."
+                        } else {
+                            "Connect"
+                        })
+                        .disabled(is_connecting)
+                        .on_click(move |_, _, cx| {
+                            store_connect.update(cx, |s, cx| {
+                                s.connect_machine(&mid_connect, cx);
+                            });
+                        }),
+                ),
+            )
+    }
 }
 
 impl Render for MachineOverviewPage {
@@ -163,6 +247,18 @@ impl Render for MachineOverviewPage {
                 .into_any_element();
         };
 
+        if !machine.is_local() && !machine.status.is_online() {
+            return div()
+                .id("machine-overview-disconnected")
+                .size_full()
+                .p(DesignTokens::PAGE_PADDING)
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(self.disconnected_state(&machine, cx))
+                .into_any_element();
+        }
+
         let apps: Vec<_> = state
             .applications
             .iter()
@@ -174,6 +270,11 @@ impl Render for MachineOverviewPage {
             .open_ports
             .iter()
             .filter(|p| p.machine_id == machine.id)
+            .count();
+        let running_services_count = state
+            .services
+            .iter()
+            .filter(|s| s.machine_id == machine.id && s.running)
             .count();
 
         let hostname = machine
@@ -198,64 +299,77 @@ impl Render for MachineOverviewPage {
             .unwrap_or_else(|| "—".to_string());
 
         // Live telemetry values
-        let (cpu_pct, cpu_detail, mem_pct, mem_detail, disk_pct, disk_detail, rx_txt, tx_txt, net_sub) =
-            if let Some(ref mt) = machine.metrics {
-                let mpct = if mt.total_memory_mb > 0 {
-                    ((mt.used_memory_mb as f64 / mt.total_memory_mb as f64) * 100.0).round() as u32
-                } else {
-                    0
-                };
-                let used_gb = mt.used_memory_mb as f64 / 1024.0;
-                let total_gb = (mt.total_memory_mb as f64 / 1024.0).round() as u64;
-                let cached_gb = mt.cached_memory_mb as f64 / 1024.0;
-                let m_det = if mt.cached_memory_mb > 0 {
-                    format!("{:.1} / {} GB · {:.1} GB cached", used_gb, total_gb, cached_gb)
-                } else if mt.total_memory_mb > 0 {
-                    format!("{:.1} / {} GB", used_gb, total_gb)
-                } else {
-                    "—".to_string()
-                };
-
-                let dpct = if mt.disk_total_gb > 0 {
-                    ((mt.disk_used_gb as f64 / mt.disk_total_gb as f64) * 100.0).round() as u32
-                } else {
-                    0
-                };
-                let d_det = if mt.disk_total_gb > 0 {
-                    format!(
-                        "{} / {} GB · {}",
-                        mt.disk_used_gb, mt.disk_total_gb, mt.disk_fs_label
-                    )
-                } else {
-                    "—".to_string()
-                };
-
-                (
-                    mt.cpu_usage_pct,
-                    format!("Load {} · {} cores", mt.load_avg, mt.cpu_cores),
-                    mpct,
-                    m_det,
-                    dpct,
-                    d_det,
-                    format!("↓ {}", Self::format_rate(mt.net_rx_bytes_per_sec)),
-                    format!("↑ {}", Self::format_rate(mt.net_tx_bytes_per_sec)),
-                    format!("{} · {}", mt.net_iface, mt.net_ip),
-                )
+        let (
+            cpu_pct,
+            cpu_detail,
+            mem_pct,
+            mem_detail,
+            disk_pct,
+            disk_detail,
+            rx_txt,
+            tx_txt,
+            net_sub,
+        ) = if let Some(ref mt) = machine.metrics {
+            let mpct = if mt.total_memory_mb > 0 {
+                ((mt.used_memory_mb as f64 / mt.total_memory_mb as f64) * 100.0).round() as u32
             } else {
-                (
-                    0,
-                    "Offline".to_string(),
-                    0,
-                    "Offline".to_string(),
-                    0,
-                    "Offline".to_string(),
-                    "↓ 0 B/s".to_string(),
-                    "↑ 0 B/s".to_string(),
-                    machine.display_target(),
+                0
+            };
+            let used_gb = mt.used_memory_mb as f64 / 1024.0;
+            let total_gb = (mt.total_memory_mb as f64 / 1024.0).round() as u64;
+            let cached_gb = mt.cached_memory_mb as f64 / 1024.0;
+            let m_det = if mt.cached_memory_mb > 0 {
+                format!(
+                    "{:.1} / {} GB · {:.1} GB cached",
+                    used_gb, total_gb, cached_gb
                 )
+            } else if mt.total_memory_mb > 0 {
+                format!("{:.1} / {} GB", used_gb, total_gb)
+            } else {
+                "—".to_string()
             };
 
+            let dpct = if mt.disk_total_gb > 0 {
+                ((mt.disk_used_gb as f64 / mt.disk_total_gb as f64) * 100.0).round() as u32
+            } else {
+                0
+            };
+            let d_det = if mt.disk_total_gb > 0 {
+                format!(
+                    "{} / {} GB · {}",
+                    mt.disk_used_gb, mt.disk_total_gb, mt.disk_fs_label
+                )
+            } else {
+                "—".to_string()
+            };
+
+            (
+                mt.cpu_usage_pct,
+                format!("Load {} · {} cores", mt.load_avg, mt.cpu_cores),
+                mpct,
+                m_det,
+                dpct,
+                d_det,
+                format!("↓ {}", Self::format_rate(mt.net_rx_bytes_per_sec)),
+                format!("↑ {}", Self::format_rate(mt.net_tx_bytes_per_sec)),
+                format!("{} · {}", mt.net_iface, mt.net_ip),
+            )
+        } else {
+            (
+                0,
+                "Offline".to_string(),
+                0,
+                "Offline".to_string(),
+                0,
+                "Offline".to_string(),
+                "↓ 0 B/s".to_string(),
+                "↑ 0 B/s".to_string(),
+                machine.display_target(),
+            )
+        };
+
         let store_ports = self.store.clone();
+        let store_services_link = self.store.clone();
         let store_add_proj = self.store.clone();
         let store_all_projs = self.store.clone();
 
@@ -356,22 +470,51 @@ impl Render for MachineOverviewPage {
                                     )
                                     .child(
                                         div()
-                                            .id("mo-open-ports-link")
-                                            .cursor_pointer()
-                                            .text_size(px(13.0))
-                                            .font_weight(gpui::FontWeight::MEDIUM)
-                                            .text_color(pal.text_accent)
-                                            .hover(|s| s.opacity(0.8))
-                                            .on_click(move |_, _, cx| {
-                                                store_ports.update(cx, |s, cx| {
-                                                    s.navigate(AppRoute::OpenPorts, cx);
-                                                });
-                                            })
-                                            .child(format!(
-                                                "{} open port{} →",
-                                                port_count,
-                                                if port_count == 1 { "" } else { "s" }
-                                            )),
+                                            .flex()
+                                            .items_center()
+                                            .gap_4()
+                                            .child(
+                                                div()
+                                                    .id("mo-services-link")
+                                                    .cursor_pointer()
+                                                    .text_size(px(13.0))
+                                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                                    .text_color(pal.text_accent)
+                                                    .hover(|s| s.opacity(0.8))
+                                                    .on_click(move |_, _, cx| {
+                                                        store_services_link.update(cx, |s, cx| {
+                                                            s.navigate(AppRoute::Services, cx);
+                                                        });
+                                                    })
+                                                    .child(format!(
+                                                        "{} service{} running →",
+                                                        running_services_count,
+                                                        if running_services_count == 1 {
+                                                            ""
+                                                        } else {
+                                                            "s"
+                                                        }
+                                                    )),
+                                            )
+                                            .child(
+                                                div()
+                                                    .id("mo-open-ports-link")
+                                                    .cursor_pointer()
+                                                    .text_size(px(13.0))
+                                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                                    .text_color(pal.text_accent)
+                                                    .hover(|s| s.opacity(0.8))
+                                                    .on_click(move |_, _, cx| {
+                                                        store_ports.update(cx, |s, cx| {
+                                                            s.navigate(AppRoute::OpenPorts, cx);
+                                                        });
+                                                    })
+                                                    .child(format!(
+                                                        "{} open port{} →",
+                                                        port_count,
+                                                        if port_count == 1 { "" } else { "s" }
+                                                    )),
+                                            ),
                                     ),
                             )
                             .child(

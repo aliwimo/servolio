@@ -8,8 +8,8 @@ mod widgets;
 
 use app::ServolioShell;
 use gpui::{
-    AppContext, Bounds, KeyBinding, Menu, MenuItem, QuitMode, TaskExt, WindowBounds,
-    WindowOptions, actions, px, size,
+    AppContext, Bounds, KeyBinding, Menu, MenuItem, QuitMode, TaskExt, WindowBounds, WindowOptions,
+    actions, px, size,
 };
 use gpui_kit::component::Root;
 use shared::assets::{AppAssets, set_macos_dock_icon};

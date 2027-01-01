@@ -88,7 +88,7 @@ impl CommandCenterModal {
             PaletteItem {
                 category: "Navigation",
                 icon: IconName::Activity,
-                title: "Processes".to_string(),
+                title: "Running Commands".to_string(),
                 subtitle: "Active & historical command executions".to_string(),
                 mono_subtitle: false,
                 target: PaletteTarget::Route(AppRoute::Processes),
@@ -100,6 +100,14 @@ impl CommandCenterModal {
                 subtitle: "Listening TCP & UDP ports on selected machine".to_string(),
                 mono_subtitle: false,
                 target: PaletteTarget::Route(AppRoute::OpenPorts),
+            },
+            PaletteItem {
+                category: "Navigation",
+                icon: IconName::Database,
+                title: "Services".to_string(),
+                subtitle: "Discover & toggle common services on selected machine".to_string(),
+                mono_subtitle: false,
+                target: PaletteTarget::Route(AppRoute::Services),
             },
             PaletteItem {
                 category: "Navigation",
@@ -346,9 +354,9 @@ impl Render for CommandCenterModal {
                                                     .items_center()
                                                     .justify_center()
                                                     .child(
-                                                        Icon::new(item.icon)
-                                                            .xsmall()
-                                                            .text_color(cx.theme().muted_foreground),
+                                                        Icon::new(item.icon).xsmall().text_color(
+                                                            cx.theme().muted_foreground,
+                                                        ),
                                                     ),
                                             )
                                             .child(

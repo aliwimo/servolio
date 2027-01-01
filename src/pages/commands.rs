@@ -116,6 +116,8 @@ impl Render for CommandsPage {
                                                 latest_exec,
                                                 true,
                                                 true,
+                                                None,
+                                                false,
                                                 self.store.clone(),
                                                 cx,
                                             )
@@ -161,6 +163,8 @@ impl Render for CommandsPage {
                                                 cmd,
                                                 latest_exec,
                                                 false,
+                                                false,
+                                                None,
                                                 false,
                                                 self.store.clone(),
                                                 cx,

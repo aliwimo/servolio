@@ -4,7 +4,7 @@ use crate::entities::{ShortcutAction, ThemePreference};
 use crate::pages::{
     commands::CommandsPage, machine_overview::MachineOverviewPage, open_ports::OpenPortsPage,
     overview::OverviewPage, processes::ProcessesPage, project_detail::ProjectDetailPage,
-    projects::ProjectsPage, settings::SettingsPage,
+    projects::ProjectsPage, services::ServicesPage, settings::SettingsPage,
 };
 use crate::shared::theme::apply_theme;
 use crate::widgets::{
@@ -31,6 +31,7 @@ pub struct ServolioShell {
     project_detail_page: Entity<ProjectDetailPage>,
     commands_page: Entity<CommandsPage>,
     open_ports_page: Entity<OpenPortsPage>,
+    services_page: Entity<ServicesPage>,
     processes_page: Entity<ProcessesPage>,
     pub(crate) settings_page: Entity<SettingsPage>,
 
@@ -62,6 +63,7 @@ impl ServolioShell {
         let project_detail_page = cx.new(|cx| ProjectDetailPage::new(store.clone(), window, cx));
         let commands_page = cx.new(|cx| CommandsPage::new(store.clone(), window, cx));
         let open_ports_page = cx.new(|cx| OpenPortsPage::new(store.clone(), window, cx));
+        let services_page = cx.new(|cx| ServicesPage::new(store.clone(), window, cx));
         let processes_page = cx.new(|cx| ProcessesPage::new(store.clone(), window, cx));
         let settings_page = cx.new(|cx| SettingsPage::new(store.clone(), window, cx));
 
@@ -92,6 +94,7 @@ impl ServolioShell {
             project_detail_page,
             commands_page,
             open_ports_page,
+            services_page,
             processes_page,
             settings_page,
             was_command_center_open: false,
@@ -239,6 +242,9 @@ impl Render for ServolioShell {
                                         }
                                         AppRoute::OpenPorts => {
                                             self.open_ports_page.clone().into_any_element()
+                                        }
+                                        AppRoute::Services => {
+                                            self.services_page.clone().into_any_element()
                                         }
                                         AppRoute::Processes => {
                                             self.processes_page.clone().into_any_element()

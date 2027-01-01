@@ -1,7 +1,7 @@
 use crate::app::{AppRoute, AppStore};
 use crate::entities::{CommandScope, MachineStatus};
 use crate::shared::theme::{DesignTokens, studio_palette};
-use crate::ui::{mono_text, numeric_badge};
+use crate::ui::numeric_badge;
 use crate::widgets::{
     command_dialog::open_command_dialog, machine_dialog::open_machine_dialog,
     project_dialog::open_project_dialog,
@@ -47,7 +47,6 @@ impl Render for AppSidebar {
         let is_settings = matches!(route, AppRoute::Settings);
 
         let store_brand = self.store.clone();
-        let store_cmd_k = self.store.clone();
         let store_search = self.store.clone();
         let store_ov = self.store.clone();
         let store_proc = self.store.clone();
@@ -67,12 +66,6 @@ impl Render for AppSidebar {
                 .filter(|a| a.machine_id == mid)
                 .cloned()
                 .collect();
-            let cmd_count = state.commands_for_machine(&mid).len();
-            let port_count = state
-                .open_ports
-                .iter()
-                .filter(|p| p.machine_id == mid)
-                .count();
 
             let dot_color = match machine.status {
                 MachineStatus::Online => pal.success,
@@ -85,6 +78,15 @@ impl Render for AppSidebar {
             } else {
                 IconName::Server
             };
+
+            let is_expanded = state.expanded_machines.contains(&mid);
+            let chevron_icon = if is_expanded {
+                IconName::ChevronDown
+            } else {
+                IconName::ChevronRight
+            };
+            let store_chev = self.store.clone();
+            let mid_chev = mid.clone();
 
             let store_m_click = self.store.clone();
             let mid_click = mid.clone();
@@ -222,11 +224,36 @@ impl Render for AppSidebar {
                         .items_center()
                         .gap_2()
                         .child(
-                            Icon::new(machine_icon).small().text_color(if is_machine_active {
-                                pal.text_accent
-                            } else {
-                                pal.on_surface_variant
-                            }),
+                            div()
+                                .id(SharedString::from(format!("nav-chev-{}", mid)))
+                                .size(px(14.0))
+                                .flex_shrink_0()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .cursor_pointer()
+                                .text_color(pal.on_surface_variant)
+                                .hover(|s| s.text_color(pal.on_surface))
+                                .on_click(move |_, _, cx| {
+                                    cx.stop_propagation();
+                                    store_chev.update(cx, |s, cx| {
+                                        s.toggle_machine_expanded(mid_chev.clone(), cx);
+                                    });
+                                })
+                                .child(
+                                    Icon::new(chevron_icon)
+                                        .xsmall()
+                                        .text_color(pal.on_surface_variant),
+                                ),
+                        )
+                        .child(
+                            Icon::new(machine_icon)
+                                .small()
+                                .text_color(if is_machine_active {
+                                    pal.text_accent
+                                } else {
+                                    pal.on_surface_variant
+                                }),
                         )
                         .child(
                             div()
@@ -269,9 +296,8 @@ impl Render for AppSidebar {
                             d.bg(pal.card).shadow_xs().text_color(pal.on_surface)
                         })
                         .when(!is_app_active, |d| {
-                            d.text_color(pal.on_surface_variant).hover(move |s| {
-                                s.bg(pal.card_hover).text_color(pal.on_surface)
-                            })
+                            d.text_color(pal.on_surface_variant)
+                                .hover(move |s| s.bg(pal.card_hover).text_color(pal.on_surface))
                         })
                         .flex()
                         .items_center()
@@ -332,10 +358,7 @@ impl Render for AppSidebar {
                                 .gap_2()
                                 .child(Icon::new(icon_name).xsmall().text_color(accent))
                                 .child(
-                                    div()
-                                        .text_size(px(13.0))
-                                        .truncate()
-                                        .child(app.name.clone()),
+                                    div().text_size(px(13.0)).truncate().child(app.name.clone()),
                                 ),
                         )
                         .when(is_app_running, |d| {
@@ -404,23 +427,63 @@ impl Render for AppSidebar {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(
-                                Icon::new(IconName::Code)
-                                    .xsmall()
-                                    .text_color(if is_commands_active {
-                                        pal.text_accent
-                                    } else {
-                                        pal.on_surface_variant
-                                    }),
-                            )
+                            .child(Icon::new(IconName::Code).xsmall().text_color(
+                                if is_commands_active {
+                                    pal.text_accent
+                                } else {
+                                    pal.on_surface_variant
+                                },
+                            ))
                             .child(div().text_size(px(13.0)).truncate().child("Commands")),
                     )
+                    .into_any_element(),
+            );
+
+            // Services row under machine
+            let is_services_active =
+                selected_machine_id == mid && matches!(route, AppRoute::Services);
+            let store_services = self.store.clone();
+            let mid_services = mid.clone();
+
+            sub_rows.push(
+                div()
+                    .id(SharedString::from(format!("nav-services-{}", mid)))
+                    .w_full()
+                    .px_2()
+                    .py_1()
+                    .rounded(DesignTokens::RADIUS_MD)
+                    .cursor_pointer()
+                    .when(is_services_active, |d| {
+                        d.bg(pal.card).shadow_xs().text_color(pal.on_surface)
+                    })
+                    .when(!is_services_active, |d| {
+                        d.text_color(pal.on_surface_variant)
+                            .hover(move |s| s.bg(pal.card_hover).text_color(pal.on_surface))
+                    })
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .on_click(move |_, _, cx| {
+                        store_services.update(cx, |s, cx| {
+                            s.select_machine(mid_services.clone(), cx);
+                            s.navigate(AppRoute::Services, cx);
+                        });
+                    })
                     .child(
                         div()
-                            .text_xs()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(pal.on_surface_variant)
-                            .child(cmd_count.to_string()),
+                            .min_w_0()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(Icon::new(IconName::Database).xsmall().text_color(
+                                if is_services_active {
+                                    pal.text_accent
+                                } else {
+                                    pal.on_surface_variant
+                                },
+                            ))
+                            .child(div().text_size(px(13.0)).truncate().child("Services")),
                     )
                     .into_any_element(),
             );
@@ -462,26 +525,15 @@ impl Render for AppSidebar {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(
-                                Icon::new(IconName::Network)
-                                    .xsmall()
-                                    .text_color(if is_ports_active {
-                                        pal.text_accent
-                                    } else {
-                                        pal.on_surface_variant
-                                    }),
-                            )
+                            .child(Icon::new(IconName::Network).xsmall().text_color(
+                                if is_ports_active {
+                                    pal.text_accent
+                                } else {
+                                    pal.on_surface_variant
+                                },
+                            ))
                             .child(div().text_size(px(13.0)).truncate().child("Ports")),
                     )
-                    .when(port_count > 0, |d| {
-                        d.child(
-                            div()
-                                .text_xs()
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(pal.on_surface_variant)
-                                .child(port_count.to_string()),
-                        )
-                    })
                     .into_any_element(),
             );
 
@@ -492,14 +544,9 @@ impl Render for AppSidebar {
                     .flex_col()
                     .gap_1()
                     .child(machine_row)
-                    .child(
-                        div()
-                            .pl_4()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .children(sub_rows),
-                    ),
+                    .when(is_expanded, |d| {
+                        d.child(div().pl_4().flex().flex_col().gap_1().children(sub_rows))
+                    }),
             );
         }
 
@@ -574,29 +621,6 @@ impl Render for AppSidebar {
                                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                                     .text_color(pal.on_surface)
                                                     .child("Servolio"),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .id("sidebar-cmdk-pill")
-                                            .px_1p5()
-                                            .py(px(2.0))
-                                            .rounded(DesignTokens::RADIUS_SM)
-                                            .bg(pal.card)
-                                            .border_1()
-                                            .border_color(pal.outline_variant)
-                                            .cursor_pointer()
-                                            .hover(move |s| s.border_color(pal.primary))
-                                            .on_click(move |_, _, cx| {
-                                                store_cmd_k.update(cx, |s, cx| {
-                                                    s.command_center_open = true;
-                                                    cx.notify();
-                                                });
-                                            })
-                                            .child(
-                                                mono_text("⌘K", cx)
-                                                    .text_xs()
-                                                    .text_color(pal.on_surface_variant),
                                             ),
                                     ),
                             )
@@ -757,7 +781,7 @@ impl Render for AppSidebar {
                                                         div()
                                                             .text_size(px(13.0))
                                                             .font_weight(gpui::FontWeight::MEDIUM)
-                                                            .child("Processes"),
+                                                            .child("Running Commands"),
                                                     ),
                                             )
                                             .child(numeric_badge(running_count.to_string(), cx)),
@@ -814,8 +838,6 @@ impl Render for AppSidebar {
                 div()
                     .w_full()
                     .pt_3()
-                    .border_t_1()
-                    .border_color(pal.outline_variant)
                     .child(
                         div()
                             .id("sidebar-settings-btn")
@@ -845,26 +867,19 @@ impl Render for AppSidebar {
                                     .flex()
                                     .items_center()
                                     .gap_2()
-                                    .child(
-                                        Icon::new(IconName::Settings).small().text_color(
-                                            if is_settings {
-                                                pal.text_accent
-                                            } else {
-                                                pal.on_surface_variant
-                                            },
-                                        ),
-                                    )
+                                    .child(Icon::new(IconName::Settings).small().text_color(
+                                        if is_settings {
+                                            pal.text_accent
+                                        } else {
+                                            pal.on_surface_variant
+                                        },
+                                    ))
                                     .child(
                                         div()
                                             .text_size(px(13.0))
                                             .font_weight(gpui::FontWeight::MEDIUM)
                                             .child("Settings"),
                                     ),
-                            )
-                            .child(
-                                mono_text("⌘,", cx)
-                                    .text_xs()
-                                    .text_color(pal.on_surface_variant),
                             ),
                     ),
             )

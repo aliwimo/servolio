@@ -1,6 +1,7 @@
 use crate::entities::{
-    AppSettings, Application, CommandItem, CommandScope, Execution, ExecutionStatus, Machine,
-    MachineStatus, OpenPortEntry, OutputLine, ShortcutAction, ThemePreference,
+    AppSettings, Application, CommandItem, CommandScope, CustomService, Execution, ExecutionStatus,
+    Machine, MachineStatus, OpenPortEntry, OutputLine, QuickRunLimit, ServiceAction, ServiceEntry,
+    ShortcutAction, ThemePreference,
 };
 use crate::features::{
     command_ops::start_command,
@@ -8,6 +9,7 @@ use crate::features::{
         connect_remote_and_fetch_metrics, fetch_local_metrics, scan_open_ports,
         terminate_port_process,
     },
+    service_ops::{apply_service_action, scan_services_with_custom},
     yaml_sync::{parse_yaml_commands, resolve_yaml_path, write_project_yaml},
 };
 use crate::shared::db::{Database, DbStats, LOCAL_MACHINE_ID};
@@ -29,6 +31,7 @@ pub enum AppRoute {
     ProjectDetail(String),
     Commands,
     OpenPorts,
+    Services,
     Processes,
     Settings,
 }
@@ -48,7 +51,16 @@ pub struct AppStore {
     pub open_ports: Vec<OpenPortEntry>,
     pub ports_scanned_at: Option<DateTime<Utc>>,
     pub ports_scanning: bool,
+
+    pub services: Vec<ServiceEntry>,
+    pub custom_services: Vec<CustomService>,
+    pub services_scanned_at: Option<DateTime<Utc>>,
+    pub services_scanning: bool,
+    pub service_pending: HashMap<String, ServiceAction>,
+    pub service_errors: HashMap<String, String>,
+
     pub expanded_inline_terminals: HashSet<String>,
+    pub expanded_machines: HashSet<String>,
 
     pub terminal_open: bool,
     pub terminal_execution_id: Option<String>,
@@ -65,12 +77,15 @@ impl AppStore {
         let machines = db.list_machines()?;
         let applications = db.list_applications()?;
         let commands = db.list_commands()?;
+        let custom_services = db.list_custom_services()?;
         let settings = db.load_settings();
 
         let selected_machine_id = machines
             .first()
             .map(|m| m.id.clone())
             .unwrap_or_else(|| LOCAL_MACHINE_ID.to_string());
+
+        let expanded_machines: HashSet<String> = machines.iter().map(|m| m.id.clone()).collect();
 
         Ok(Self {
             db,
@@ -86,7 +101,14 @@ impl AppStore {
             open_ports: Vec::new(),
             ports_scanned_at: None,
             ports_scanning: false,
+            services: Vec::new(),
+            custom_services,
+            services_scanned_at: None,
+            services_scanning: false,
+            service_pending: HashMap::new(),
+            service_errors: HashMap::new(),
             expanded_inline_terminals: HashSet::new(),
+            expanded_machines,
             terminal_open: false,
             terminal_execution_id: None,
             command_center_open: false,
@@ -98,6 +120,7 @@ impl AppStore {
         // Refresh local machine metrics & initial open port scan
         self.refresh_local_metrics(cx);
         self.refresh_open_ports(cx);
+        self.refresh_services(cx);
 
         // Live 2s background telemetry & running timer refresh when viewing MachineOverview or while commands run
         cx.spawn(async move |this, cx| {
@@ -126,10 +149,8 @@ impl AppStore {
                         .await;
                     if this
                         .update(cx, |store, cx| {
-                            if let Some(m) = store
-                                .machines
-                                .iter_mut()
-                                .find(|m| m.id == LOCAL_MACHINE_ID)
+                            if let Some(m) =
+                                store.machines.iter_mut().find(|m| m.id == LOCAL_MACHINE_ID)
                             {
                                 m.status = MachineStatus::Online;
                                 m.metrics = Some(metrics);
@@ -202,6 +223,7 @@ impl AppStore {
     }
 
     pub fn select_machine(&mut self, machine_id: String, cx: &mut Context<Self>) {
+        self.expanded_machines.insert(machine_id.clone());
         self.selected_machine_id = machine_id;
         self.selected_application_id = None;
         if matches!(self.route, AppRoute::Overview | AppRoute::ProjectDetail(_)) {
@@ -210,7 +232,19 @@ impl AppStore {
         cx.notify();
     }
 
-    pub fn select_application(&mut self, app_id: Option<String>, open_detail: bool, cx: &mut Context<Self>) {
+    pub fn toggle_machine_expanded(&mut self, machine_id: String, cx: &mut Context<Self>) {
+        if !self.expanded_machines.remove(&machine_id) {
+            self.expanded_machines.insert(machine_id);
+        }
+        cx.notify();
+    }
+
+    pub fn select_application(
+        &mut self,
+        app_id: Option<String>,
+        open_detail: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.selected_application_id = app_id.clone();
         if let Some(id) = app_id {
             if let Some(app) = self.applications.iter().find(|a| a.id == id) {
@@ -225,16 +259,26 @@ impl AppStore {
 
     pub fn navigate(&mut self, route: AppRoute, cx: &mut Context<Self>) {
         let should_scan_ports = matches!(route, AppRoute::OpenPorts);
+        let should_scan_services = matches!(route, AppRoute::Services);
         if let AppRoute::ProjectDetail(ref id) = route {
             self.selected_application_id = Some(id.clone());
         } else if !matches!(route, AppRoute::Commands) {
-            if matches!(route, AppRoute::Overview | AppRoute::MachineOverview | AppRoute::OpenPorts) {
+            if matches!(
+                route,
+                AppRoute::Overview
+                    | AppRoute::MachineOverview
+                    | AppRoute::OpenPorts
+                    | AppRoute::Services
+            ) {
                 self.selected_application_id = None;
             }
         }
         self.route = route;
         if should_scan_ports {
             self.refresh_open_ports(cx);
+        }
+        if should_scan_services {
+            self.refresh_services(cx);
         }
         cx.notify();
     }
@@ -316,11 +360,7 @@ impl AppStore {
                 .spawn(async move { fetch_local_metrics() })
                 .await;
             let _ = this.update(cx, |store, cx| {
-                if let Some(m) = store
-                    .machines
-                    .iter_mut()
-                    .find(|m| m.id == LOCAL_MACHINE_ID)
-                {
+                if let Some(m) = store.machines.iter_mut().find(|m| m.id == LOCAL_MACHINE_ID) {
                     m.status = MachineStatus::Online;
                     m.metrics = Some(metrics);
                 }
@@ -401,7 +441,12 @@ impl AppStore {
         cx.notify();
     }
 
-    pub fn delete_machine(&mut self, machine_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn delete_machine(
+        &mut self,
+        machine_id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.disconnect_machine(machine_id, cx);
         if let Err(e) = self.db.delete_machine(machine_id) {
             Self::toast_error(e, window, cx);
@@ -409,6 +454,12 @@ impl AppStore {
         }
         self.machines.retain(|m| m.id != machine_id);
         self.applications.retain(|a| a.machine_id != machine_id);
+        self.services.retain(|s| s.machine_id != machine_id);
+        self.custom_services.retain(|s| s.machine_id != machine_id);
+        self.service_pending
+            .retain(|k, _| !k.starts_with(&format!("{}:", machine_id)));
+        self.service_errors
+            .retain(|k, _| !k.starts_with(&format!("{}:", machine_id)));
         if self.selected_machine_id == machine_id {
             self.selected_machine_id = LOCAL_MACHINE_ID.to_string();
         }
@@ -598,7 +649,12 @@ impl AppStore {
     }
 
     pub fn sync_yaml_from_disk_for_app(&mut self, app: &Application, cx: &mut Context<Self>) {
-        let Some(machine) = self.machines.iter().find(|m| m.id == app.machine_id).cloned() else {
+        let Some(machine) = self
+            .machines
+            .iter()
+            .find(|m| m.id == app.machine_id)
+            .cloned()
+        else {
             return;
         };
         if !machine.is_local() && !machine.status.is_online() {
@@ -651,12 +707,7 @@ impl AppStore {
         }
     }
 
-    pub fn save_command(
-        &mut self,
-        cmd: CommandItem,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn save_command(&mut self, cmd: CommandItem, window: &mut Window, cx: &mut Context<Self>) {
         if let Err(e) = self.db.upsert_command(&cmd) {
             Self::toast_error(format!("Failed to save command: {}", e), window, cx);
             return;
@@ -676,12 +727,7 @@ impl AppStore {
         cx.notify();
     }
 
-    pub fn delete_command(
-        &mut self,
-        cmd_id: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn delete_command(&mut self, cmd_id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let app_id = self
             .commands
             .iter()
@@ -693,6 +739,8 @@ impl AppStore {
             return;
         }
         self.commands.retain(|c| c.id != cmd_id);
+        self.settings.pinned_command_ids.retain(|id| id != cmd_id);
+        let _ = self.db.save_settings(&self.settings);
         if let Some(aid) = app_id {
             self.write_back_project_yaml(&aid);
         }
@@ -1070,6 +1118,194 @@ impl AppStore {
         .detach();
     }
 
+    pub fn refresh_services(&mut self, cx: &mut Context<Self>) {
+        if self.services_scanning {
+            return;
+        }
+        self.services_scanning = true;
+        let machines_snapshot: Vec<Machine> = self
+            .machines
+            .iter()
+            .filter(|m| m.is_local() || m.status.is_online())
+            .cloned()
+            .collect();
+        let custom_snapshot = self.custom_services.clone();
+        cx.notify();
+
+        cx.spawn(async move |this, cx| {
+            let scanned = cx
+                .background_executor()
+                .spawn(async move {
+                    let mut all = Vec::new();
+                    for m in &machines_snapshot {
+                        let machine_custom: Vec<CustomService> = custom_snapshot
+                            .iter()
+                            .filter(|s| &s.machine_id == &m.id)
+                            .cloned()
+                            .collect();
+                        if let Ok(mut services) = scan_services_with_custom(m, &machine_custom) {
+                            all.append(&mut services);
+                        }
+                    }
+                    all
+                })
+                .await;
+
+            let _ = this.update(cx, |store, cx| {
+                store.services = scanned;
+                store.services_scanned_at = Some(Utc::now());
+                store.services_scanning = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn save_custom_service(
+        &mut self,
+        service: CustomService,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Err(e) = self.db.upsert_custom_service(&service) {
+            Self::toast_error(format!("Failed to save service: {}", e), window, cx);
+            return;
+        }
+        if let Some(existing) = self.custom_services.iter_mut().find(|s| s.id == service.id) {
+            *existing = service;
+        } else {
+            self.custom_services.push(service);
+        }
+        Self::toast_success("Service saved", window, cx);
+        self.refresh_services(cx);
+        cx.notify();
+    }
+
+    pub fn delete_custom_service(
+        &mut self,
+        service_id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Err(e) = self.db.delete_custom_service(service_id) {
+            Self::toast_error(format!("Failed to delete service: {}", e), window, cx);
+            return;
+        }
+        self.custom_services.retain(|s| s.id != service_id);
+        self.services
+            .retain(|s| s.custom_id.as_deref() != Some(service_id));
+        Self::toast_success("Service deleted", window, cx);
+        cx.notify();
+    }
+
+    pub fn request_delete_custom_service(
+        store: Entity<Self>,
+        service: CustomService,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let machine_name = store
+            .read(cx)
+            .machines
+            .iter()
+            .find(|m| m.id == service.machine_id)
+            .map(|m| m.name.clone())
+            .unwrap_or_else(|| "selected machine".to_string());
+        let description = format!(
+            "Remove service '{}' from '{}'? This only removes it from Servolio and does not stop or uninstall it on the machine.",
+            service.name, machine_name
+        );
+        open_confirm_dialog(
+            format!("Delete Service '{}'?", service.name),
+            description,
+            "Delete Service",
+            true,
+            move |_, window, cx| {
+                let sid = service.id.clone();
+                store.update(cx, |s, cx| {
+                    s.delete_custom_service(&sid, window, cx);
+                });
+            },
+            window,
+            cx,
+        );
+    }
+
+    pub fn toggle_service(&mut self, entry: ServiceEntry, cx: &mut Context<Self>) {
+        let action = if entry.running {
+            ServiceAction::Stop
+        } else {
+            ServiceAction::Start
+        };
+        self.run_service_action(entry, action, cx);
+    }
+
+    pub fn restart_service(&mut self, entry: ServiceEntry, cx: &mut Context<Self>) {
+        self.run_service_action(entry, ServiceAction::Restart, cx);
+    }
+
+    fn run_service_action(
+        &mut self,
+        entry: ServiceEntry,
+        action: ServiceAction,
+        cx: &mut Context<Self>,
+    ) {
+        if !entry.can_toggle() {
+            return;
+        }
+        let key = entry.key();
+        if self.service_pending.contains_key(&key) {
+            return;
+        }
+        let Some(machine) = self
+            .machines
+            .iter()
+            .find(|m| m.id == entry.machine_id)
+            .cloned()
+        else {
+            return;
+        };
+        if !machine.is_local() && !machine.status.is_online() {
+            self.service_errors.insert(
+                key,
+                format!("Machine '{}' is offline. Connect first.", machine.name),
+            );
+            cx.notify();
+            return;
+        }
+
+        self.service_pending.insert(key.clone(), action);
+        self.service_errors.remove(&key);
+        let service_name = entry.name.clone();
+        let key_for_task = key.clone();
+        cx.notify();
+
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move { apply_service_action(&machine, &entry, action) })
+                .await;
+
+            let _ = this.update(cx, |store, cx| {
+                store.service_pending.remove(&key_for_task);
+                match res {
+                    Ok(()) => {
+                        store.service_errors.remove(&key_for_task);
+                    }
+                    Err(err) => {
+                        store.service_errors.insert(
+                            key_for_task.clone(),
+                            format!("Failed to {} {}: {}", action.verb(), service_name, err),
+                        );
+                    }
+                }
+                store.refresh_services(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub fn request_kill_port_process(
         store: Entity<Self>,
         entry: OpenPortEntry,
@@ -1100,20 +1336,18 @@ impl AppStore {
             description,
             "Terminate Process",
             true,
-            move |_, window, cx| {
-                match terminate_port_process(&machine, pid) {
-                    Ok(()) => {
-                        Self::toast_success(
-                            format!("Terminated PID {} on :{}", pid, entry.port),
-                            window,
-                            cx,
-                        );
-                        store.update(cx, |s, cx| {
-                            s.refresh_open_ports(cx);
-                        });
-                    }
-                    Err(e) => Self::toast_error(e, window, cx),
+            move |_, window, cx| match terminate_port_process(&machine, pid) {
+                Ok(()) => {
+                    Self::toast_success(
+                        format!("Terminated PID {} on :{}", pid, entry.port),
+                        window,
+                        cx,
+                    );
+                    store.update(cx, |s, cx| {
+                        s.refresh_open_ports(cx);
+                    });
                 }
+                Err(e) => Self::toast_error(e, window, cx),
             },
             window,
             cx,
@@ -1189,6 +1423,71 @@ impl AppStore {
             .collect()
     }
 
+    pub fn is_command_pinned(&self, cmd_id: &str) -> bool {
+        self.settings
+            .pinned_command_ids
+            .iter()
+            .any(|id| id == cmd_id)
+    }
+
+    /// Commands the Overview Quick-Run section draws from, before pin ordering/filtering.
+    pub fn quick_run_candidates(&self) -> Vec<CommandItem> {
+        let mut base: Vec<&CommandItem> = self
+            .commands
+            .iter()
+            .filter(|c| c.scope == CommandScope::Project)
+            .collect();
+        if base.is_empty() {
+            base = self.commands.iter().collect();
+        }
+        base.into_iter().cloned().collect()
+    }
+
+    /// Overview Quick-Run list: pinned commands first, then the remaining project
+    /// commands (falling back to all saved commands when no project commands exist).
+    pub fn quick_run_commands(&self) -> Vec<CommandItem> {
+        let (pinned, rest): (Vec<CommandItem>, Vec<CommandItem>) = self
+            .quick_run_candidates()
+            .into_iter()
+            .partition(|c| self.is_command_pinned(&c.id));
+
+        let mut ordered: Vec<CommandItem> = pinned;
+        if !self.settings.quick_run_pinned_only {
+            ordered.extend(rest);
+        }
+        ordered
+    }
+
+    pub fn toggle_pinned_command(&mut self, cmd_id: &str, cx: &mut Context<Self>) {
+        match self
+            .settings
+            .pinned_command_ids
+            .iter()
+            .position(|id| id == cmd_id)
+        {
+            Some(pos) => {
+                self.settings.pinned_command_ids.remove(pos);
+            }
+            None => {
+                self.settings.pinned_command_ids.push(cmd_id.to_string());
+            }
+        }
+        let _ = self.db.save_settings(&self.settings);
+        cx.notify();
+    }
+
+    pub fn set_quick_run_pinned_only(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.settings.quick_run_pinned_only = on;
+        let _ = self.db.save_settings(&self.settings);
+        cx.notify();
+    }
+
+    pub fn set_quick_run_limit(&mut self, limit: QuickRunLimit, cx: &mut Context<Self>) {
+        self.settings.quick_run_limit = limit;
+        let _ = self.db.save_settings(&self.settings);
+        cx.notify();
+    }
+
     pub fn toast_success(msg: impl Into<String>, window: &mut Window, cx: &mut App) {
         window.push_notification(Notification::success(msg.into()), cx);
     }
@@ -1219,9 +1518,7 @@ mod tests {
         });
         let mut store_opt = None;
         let window = cx.open_window(size(px(900.0), px(640.0)), |window, cx| {
-            let store = cx.new(|_| {
-                AppStore::with_db(Database::open_in_memory().unwrap()).unwrap()
-            });
+            let store = cx.new(|_| AppStore::with_db(Database::open_in_memory().unwrap()).unwrap());
             store_opt = Some(store);
             let view = cx.new(|_| DummyView);
             Root::new(view, window, cx)
@@ -1458,5 +1755,59 @@ mod tests {
         };
         let ports = crate::features::machine_ops::scan_open_ports(&local_machine);
         assert!(ports.is_ok());
+    }
+
+    #[gpui::test]
+    fn test_quick_run_pinned_only_stays_recoverable(cx: &mut TestAppContext) {
+        let (store, mut vcx) = setup_test_window(cx);
+        let cmd = |id: &str| CommandItem {
+            id: id.into(),
+            name: id.into(),
+            command: "echo hi".into(),
+            description: None,
+            scope: CommandScope::Global,
+            machine_id: None,
+            application_id: None,
+            working_dir: None,
+            timeout_secs: None,
+            require_confirmation: false,
+            tags: vec![],
+            from_yaml: false,
+            script_path: None,
+            created_at: "2026-01-01T00:00:00Z".into(),
+        };
+
+        vcx.update(|window, cx| {
+            store.update(cx, |s, cx| {
+                s.save_command(cmd("cmd-a"), window, cx);
+                s.save_command(cmd("cmd-b"), window, cx);
+            });
+        });
+        vcx.run_until_parked();
+
+        vcx.update(|_, cx| {
+            let state = store.read(cx);
+            assert_eq!(state.quick_run_candidates().len(), 2);
+            assert_eq!(state.quick_run_commands().len(), 2);
+        });
+
+        // Filtering to pinned-only with nothing pinned is the empty case the overview
+        // must keep actionable instead of hiding the whole section.
+        vcx.update(|_, cx| {
+            store.update(cx, |s, cx| s.set_quick_run_pinned_only(true, cx));
+            assert!(store.read(cx).quick_run_commands().is_empty());
+        });
+
+        // Pinning from the empty state brings the row back and floats it to the top.
+        vcx.update(|_, cx| {
+            store.update(cx, |s, cx| s.toggle_pinned_command("cmd-b", cx));
+            let ids = store
+                .read(cx)
+                .quick_run_commands()
+                .into_iter()
+                .map(|c| c.id)
+                .collect::<Vec<_>>();
+            assert_eq!(ids, vec!["cmd-b".to_string()]);
+        });
     }
 }

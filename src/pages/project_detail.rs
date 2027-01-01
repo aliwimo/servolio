@@ -121,6 +121,8 @@ impl Render for ProjectDetailPage {
                                             latest_exec,
                                             true,
                                             false,
+                                            None,
+                                            false,
                                             self.store.clone(),
                                             cx,
                                         )
