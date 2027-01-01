@@ -195,6 +195,8 @@ impl Render for ServolioShell {
         if command_center_open && !self.was_command_center_open {
             self.command_center
                 .update(cx, |m, cx| m.focus_search(window, cx));
+        } else if !command_center_open && self.was_command_center_open {
+            self.focus_handle.focus(window, cx);
         }
         self.was_command_center_open = command_center_open;
 
