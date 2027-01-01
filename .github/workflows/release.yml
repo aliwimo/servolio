@@ -1,0 +1,220 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0). Leave empty to use Cargo.toml version."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  prepare:
+    name: Prepare Release Metadata
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve version and tag
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [[ -n "${{ inputs.tag }}" ]]; then
+            TAG="${{ inputs.tag }}"
+          else
+            PKG_VER="$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "(.*)"/\1/')"
+            TAG="v${PKG_VER}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+  build-macos:
+    name: Build macOS (${{ matrix.arch }})
+    needs: prepare
+    runs-on: macos-14
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            target: aarch64-apple-darwin
+          - arch: x86_64
+            target: x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: macos-${{ matrix.target }}
+
+      - name: Build macOS .app and .dmg
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          chmod +x scripts/build-dmg.sh
+          ./scripts/build-dmg.sh "${{ needs.prepare.outputs.version }}"
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: servolio-macos-${{ matrix.arch }}
+          path: |
+            dist/Servolio-${{ needs.prepare.outputs.version }}-${{ matrix.arch }}.dmg
+            dist/Servolio-${{ needs.prepare.outputs.version }}-${{ matrix.arch }}.dmg.sha256
+
+  build-windows:
+    name: Build Windows (x86_64)
+    needs: prepare
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-x86_64
+
+      - name: Build Windows release binary
+        run: cargo build --release --locked --target x86_64-pc-windows-msvc
+
+      - name: Package Windows archive and checksum
+        shell: pwsh
+        run: |
+          $version = "${{ needs.prepare.outputs.version }}"
+          $stage = "target/win-staging/Servolio"
+          $dist = "dist"
+          New-Item -ItemType Directory -Force -Path $stage, $dist | Out-Null
+
+          Copy-Item "target/x86_64-pc-windows-msvc/release/Servolio.exe" "$stage/Servolio.exe"
+          Copy-Item "README.md" "$stage/README.md"
+          Copy-Item "LICENSE" "$stage/LICENSE"
+
+          $zipName = "Servolio-$version-windows-x86_64.zip"
+          $zipPath = Join-Path $dist $zipName
+          Compress-Archive -Path "$stage/*" -DestinationPath $zipPath -Force
+
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLower()
+          "$hash  $zipName" | Out-File -FilePath "$zipPath.sha256" -Encoding ascii -NoNewline
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: servolio-windows-x86_64
+          path: |
+            dist/Servolio-${{ needs.prepare.outputs.version }}-windows-x86_64.zip
+            dist/Servolio-${{ needs.prepare.outputs.version }}-windows-x86_64.zip.sha256
+
+  build-linux:
+    name: Build Linux (x86_64)
+    needs: prepare
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            pkg-config \
+            cmake \
+            clang \
+            libssl-dev \
+            libfontconfig1-dev \
+            libvulkan-dev \
+            libwayland-dev \
+            libxcb1-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: linux-x86_64
+
+      - name: Build Linux release binary
+        run: cargo build --release --locked --target x86_64-unknown-linux-gnu
+
+      - name: Package Linux tarball and checksum
+        shell: bash
+        run: |
+          VERSION="${{ needs.prepare.outputs.version }}"
+          STAGE="target/linux-staging/Servolio-${VERSION}-linux-x86_64"
+          mkdir -p "$STAGE" dist
+
+          cp "target/x86_64-unknown-linux-gnu/release/Servolio" "$STAGE/Servolio"
+          chmod +x "$STAGE/Servolio"
+          cp "src/assets/icon/256-icon.png" "$STAGE/servolio.png"
+          cp "README.md" "$STAGE/README.md"
+          cp "LICENSE" "$STAGE/LICENSE"
+
+          printf '%s\n' \
+            "[Desktop Entry]" \
+            "Type=Application" \
+            "Name=Servolio" \
+            "Comment=Native desktop workspace for local and remote machines, projects, and commands" \
+            "Exec=Servolio" \
+            "Icon=servolio" \
+            "Categories=Development;Utility;" \
+            "Terminal=false" \
+            > "$STAGE/servolio.desktop"
+
+          TAR_NAME="Servolio-${VERSION}-linux-x86_64.tar.gz"
+          tar -czf "dist/${TAR_NAME}" -C "target/linux-staging" "Servolio-${VERSION}-linux-x86_64"
+          (cd dist && sha256sum "${TAR_NAME}" > "${TAR_NAME}.sha256")
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: servolio-linux-x86_64
+          path: |
+            dist/Servolio-${{ needs.prepare.outputs.version }}-linux-x86_64.tar.gz
+            dist/Servolio-${{ needs.prepare.outputs.version }}-linux-x86_64.tar.gz.sha256
+
+  release:
+    name: Publish GitHub Release
+    needs: [prepare, build-macos, build-windows, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: Servolio ${{ needs.prepare.outputs.tag }}
+          generate_release_notes: true
+          files: release-assets/*
