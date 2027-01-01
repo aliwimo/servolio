@@ -1,5 +1,6 @@
 pub mod application;
 pub mod command;
+pub mod env_file;
 pub mod execution;
 pub mod machine;
 pub mod service;
@@ -7,6 +8,7 @@ pub mod settings;
 
 pub use application::{Application, COLOR_PRESETS, PROJECT_ICONS, ProjectType};
 pub use command::{CommandItem, CommandScope};
+pub use env_file::{EnvEditorMode, EnvEntry, EnvFileMeta, EnvFileStatus, ProjectDetailTab};
 pub use execution::{Execution, ExecutionStatus, OutputLine};
 pub use machine::{AuthType, Machine, MachineKind, MachineMetrics, MachineStatus, OpenPortEntry};
 pub use service::{CustomService, ServiceAction, ServiceEntry, ServiceManager};

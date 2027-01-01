@@ -1,8 +1,36 @@
 use std::collections::HashSet;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
 static RESOLVED_PATH: OnceLock<String> = OnceLock::new();
+
+#[cfg(not(windows))]
+fn probe_shell_path(shell: &str, args: &[&str]) -> Option<String> {
+    const START: &str = "__SERVOLIO_PATH_START__";
+    const END: &str = "__SERVOLIO_PATH_END__";
+    let script = format!("printf '{START}%s{END}' \"$PATH\"");
+
+    let output = Command::new(shell)
+        .args(args)
+        .arg(&script)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+
+    if !output.status.success() {
+        return None;
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let after_start = stdout.split(START).nth(1)?;
+    let extracted = after_start.split(END).next()?;
+    if extracted.is_empty() {
+        None
+    } else {
+        Some(extracted.to_string())
+    }
+}
 
 /// Resolves the user's interactive login shell PATH and merges common developer
 /// tool directories (Homebrew, Volta, fnm, nvm, Cargo, ~/.local/bin).
@@ -24,17 +52,15 @@ pub fn resolved_local_path() -> &'static str {
                 }
             };
 
-            // 1. Try user's login shell PATH
+            // 1. Try user's interactive login shell PATH first (sources ~/.zshrc / ~/.bashrc
+            //    where nvm, Herd, fnm, mise, asdf, volta, etc. are typically initialized),
+            //    falling back to a non-interactive login shell.
             let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
-            if let Ok(output) = Command::new(&shell)
-                .args(["-l", "-c", "printf '%s' \"$PATH\""])
-                .output()
+            if let Some(shell_path) = probe_shell_path(&shell, &["-i", "-l", "-c"])
+                .or_else(|| probe_shell_path(&shell, &["-l", "-c"]))
             {
-                if output.status.success() {
-                    let shell_path = String::from_utf8_lossy(&output.stdout);
-                    for part in shell_path.split(':') {
-                        push_path(part);
-                    }
+                for part in shell_path.split(':') {
+                    push_path(part);
                 }
             }
 

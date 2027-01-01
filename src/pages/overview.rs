@@ -210,15 +210,9 @@ impl Render for OverviewPage {
         let quick_run_rows = state.settings.quick_run_limit.rows().unwrap_or(usize::MAX);
         let quick_run_limit = state.settings.quick_run_limit;
         let quick_run_pinned_only = state.settings.quick_run_pinned_only;
-        let first_proj_for_link = quick_cmds
-            .first()
-            .and_then(|c| c.application_id.as_ref())
-            .and_then(|aid| applications.iter().find(|a| &a.id == aid).cloned())
-            .or_else(|| applications.first().cloned());
 
         let store_palette = self.store.clone();
         let store_procs_link = self.store.clone();
-        let store_view_all = self.store.clone();
 
         div()
             .id("global-overview-scroll")
@@ -289,26 +283,6 @@ impl Render for OverviewPage {
                     // pin filter empties it, since its gear menu is the only way to
                     // leave "Show pinned only".
                     .child({
-                        let right_link = first_proj_for_link.as_ref().map(|proj| {
-                            let pid = proj.id.clone();
-                            let pname = proj.name.clone();
-                            let st = store_view_all.clone();
-                            div()
-                                .id("ov-view-all-proj")
-                                .cursor_pointer()
-                                .text_size(px(13.0))
-                                .font_weight(gpui::FontWeight::MEDIUM)
-                                .text_color(pal.text_accent)
-                                .hover(|s| s.opacity(0.8))
-                                .on_click(move |_, _, cx| {
-                                    st.update(cx, |s, cx| {
-                                        s.select_application(Some(pid.clone()), true, cx);
-                                    });
-                                })
-                                .child(format!("View all in {} →", pname))
-                                .into_any_element()
-                        });
-
                         let store_gear = self.store.clone();
                         let customize_menu = AppButton::new("ov-qrun-customize")
                             .ghost()
@@ -349,11 +323,7 @@ impl Render for OverviewPage {
                                 menu
                             });
 
-                        let mut header_right = div().flex().items_center().gap_1();
-                        if let Some(link) = right_link {
-                            header_right = header_right.child(link);
-                        }
-                        header_right = header_right.child(customize_menu);
+                        let header_right = customize_menu;
 
                         let body: AnyElement = if quick_cmds.is_empty() {
                             self.quick_run_empty_state(state.quick_run_candidates(), cx)
@@ -384,7 +354,7 @@ impl Render for OverviewPage {
                                             true,
                                             false,
                                             Some(proj_label),
-                                            true,
+                                            false,
                                             self.store.clone(),
                                             cx,
                                         )

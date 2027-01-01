@@ -184,7 +184,7 @@ impl CommandCenterModal {
                 }
                 PaletteTarget::Command(id) => {
                     if let Some(cmd) = store.commands.iter().find(|c| &c.id == id).cloned() {
-                        store.run_command_item(&cmd, true, window, cx);
+                        store.run_command_item(&cmd, false, window, cx);
                     }
                 }
             }

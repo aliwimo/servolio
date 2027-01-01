@@ -1,7 +1,7 @@
 use crate::entities::{
     AppSettings, Application, CommandItem, CommandScope, CustomService, Execution, ExecutionStatus,
-    Machine, MachineStatus, OpenPortEntry, OutputLine, QuickRunLimit, ServiceAction, ServiceEntry,
-    ShortcutAction, ThemePreference,
+    Machine, MachineStatus, OpenPortEntry, OutputLine, ProjectDetailTab, QuickRunLimit,
+    ServiceAction, ServiceEntry, ShortcutAction, ThemePreference,
 };
 use crate::features::{
     command_ops::start_command,
@@ -66,6 +66,15 @@ pub struct AppStore {
     pub terminal_execution_id: Option<String>,
     pub command_center_open: bool,
     pub recording_shortcut: Option<ShortcutAction>,
+
+    pub project_detail_tab: ProjectDetailTab,
+    pub env_dirty: bool,
+    pub env_save_nonce: u64,
+    pub env_new_file_nonce: u64,
+    pub env_file_count: usize,
+    pub yaml_dirty: bool,
+    pub yaml_save_nonce: u64,
+    pub yaml_reload_nonce: u64,
 }
 
 impl AppStore {
@@ -113,6 +122,14 @@ impl AppStore {
             terminal_execution_id: None,
             command_center_open: false,
             recording_shortcut: None,
+            project_detail_tab: ProjectDetailTab::Commands,
+            env_dirty: false,
+            env_save_nonce: 0,
+            env_new_file_nonce: 0,
+            env_file_count: 0,
+            yaml_dirty: false,
+            yaml_save_nonce: 0,
+            yaml_reload_nonce: 0,
         })
     }
 
@@ -950,6 +967,7 @@ impl AppStore {
         };
 
         let exec_id = uuid::Uuid::new_v4().to_string();
+        let is_quick_command = command_id.is_none();
         if let Some(ref cid) = command_id {
             self.expanded_inline_terminals.insert(cid.clone());
         }
@@ -973,10 +991,12 @@ impl AppStore {
 
         self.executions.insert(0, exec);
         self.active_handles.insert(exec_id.clone(), started.handle);
-        if open_in_terminal {
-            self.terminal_open = true;
+        if is_quick_command {
+            self.terminal_execution_id = Some(exec_id.clone());
+            if open_in_terminal {
+                self.terminal_open = true;
+            }
         }
-        self.terminal_execution_id = Some(exec_id.clone());
         cx.notify();
 
         let rx = started.rx;

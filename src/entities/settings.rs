@@ -30,7 +30,7 @@ impl ShortcutAction {
     pub fn label(&self) -> &'static str {
         match self {
             Self::CommandCenter => "Command Center",
-            Self::ToggleTerminal => "Toggle Quick Terminal",
+            Self::ToggleTerminal => "Focus Quick Command",
             Self::OpenSettings => "Open Settings",
             Self::GoOverview => "Go to Overview",
             Self::AddMachine => "Add Remote Machine",

@@ -1,11 +1,10 @@
 use crate::app::{AppRoute, AppStore};
-use crate::entities::{CommandScope, MachineStatus};
+use crate::entities::{CommandScope, MachineStatus, ProjectDetailTab};
 use crate::shared::theme::{DesignTokens, studio_palette};
 use crate::ui::{AppButton, machine_status_badge, mono_text, stack_badge};
 use crate::widgets::{
     command_dialog::open_command_dialog, machine_dialog::open_machine_dialog,
     project_dialog::open_project_dialog, service_dialog::open_service_dialog,
-    yaml_editor_dialog::open_yaml_editor_dialog,
 };
 use gpui::{
     Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
@@ -43,6 +42,9 @@ impl Render for ContextHeader {
         let selected_app = state.selected_application().cloned();
         let working_dir = state.active_working_dir();
         let running_count = state.running_executions().len();
+        let project_detail_tab = state.project_detail_tab;
+        let env_dirty = state.env_dirty;
+        let yaml_dirty = state.yaml_dirty;
         let ports_scanned_at = state.ports_scanned_at;
         let ports_scanning = state.ports_scanning;
         let services_scanned_at = state.services_scanned_at;
@@ -94,6 +96,10 @@ impl Render for ContextHeader {
         let store_running_pill = self.store.clone();
         let store_proj_edit = self.store.clone();
         let store_proj_del = self.store.clone();
+        let store_env_new = self.store.clone();
+        let store_env_save = self.store.clone();
+        let store_yaml_reload = self.store.clone();
+        let store_yaml_save = self.store.clone();
 
         div()
             .w_full()
@@ -442,49 +448,112 @@ impl Render for ContextHeader {
                         ),
                         AppRoute::ProjectDetail(_) => {
                             let mut r = right;
-                            if let (Some(app), Some(m)) =
+                            if let (Some(app), Some(_m)) =
                                 (selected_app.clone(), selected_machine.clone())
                             {
-                                let app_y = app.clone();
                                 let app_c = app.clone();
                                 let app_e = app.clone();
                                 let aid_d = app.id.clone();
-                                r = r
-                                    .child(
-                                        AppButton::new("hdr-proj-yaml")
-                                            .outline()
-                                            .icon(IconName::FileText)
-                                            .label("YAML")
-                                            .on_click(move |_, window, cx| {
-                                                open_yaml_editor_dialog(
-                                                    store_yaml.clone(),
-                                                    m.clone(),
-                                                    app_y.clone(),
-                                                    window,
-                                                    cx,
-                                                );
-                                            }),
-                                    )
-                                    .child(
-                                        AppButton::new("hdr-proj-add-cmd")
-                                            .primary()
-                                            .icon(IconName::Plus)
-                                            .label("Add Command")
-                                            .on_click(move |_, window, cx| {
-                                                open_command_dialog(
-                                                    store_add_pcmd.clone(),
-                                                    None,
-                                                    CommandScope::Project,
-                                                    Some(app_c.machine_id.clone()),
-                                                    Some(app_c.id.clone()),
-                                                    Some(app_c.path.clone()),
-                                                    window,
-                                                    cx,
-                                                );
-                                            }),
-                                    )
-                                    .child(
-                                        AppButton::new("hdr-proj-more")
+                                if project_detail_tab == ProjectDetailTab::EnvFiles {
+                                    r = r
+                                        .child(
+                                            AppButton::new("hdr-env-new")
+                                                .outline()
+                                                .icon(IconName::FilePlus)
+                                                .label("New .env File")
+                                                .on_click(move |_, _, cx| {
+                                                    store_env_new.update(cx, |s, cx| {
+                                                        s.env_new_file_nonce =
+                                                            s.env_new_file_nonce.wrapping_add(1);
+                                                        cx.notify();
+                                                    });
+                                                }),
+                                        )
+                                        .child(
+                                            AppButton::new("hdr-env-save")
+                                                .primary()
+                                                .icon(IconName::Save)
+                                                .label(if env_dirty {
+                                                    "Save Changes*"
+                                                } else {
+                                                    "Save Changes"
+                                                })
+                                                .on_click(move |_, _, cx| {
+                                                    store_env_save.update(cx, |s, cx| {
+                                                        s.env_save_nonce =
+                                                            s.env_save_nonce.wrapping_add(1);
+                                                        cx.notify();
+                                                    });
+                                                }),
+                                        );
+                                } else if project_detail_tab == ProjectDetailTab::Yaml {
+                                    r = r
+                                        .child(
+                                            AppButton::new("hdr-yaml-reload")
+                                                .outline()
+                                                .icon(IconName::RefreshCw)
+                                                .label("Reload")
+                                                .on_click(move |_, _, cx| {
+                                                    store_yaml_reload.update(cx, |s, cx| {
+                                                        s.yaml_reload_nonce =
+                                                            s.yaml_reload_nonce.wrapping_add(1);
+                                                        cx.notify();
+                                                    });
+                                                }),
+                                        )
+                                        .child(
+                                            AppButton::new("hdr-yaml-save")
+                                                .primary()
+                                                .icon(IconName::Save)
+                                                .label(if yaml_dirty {
+                                                    "Save YAML*"
+                                                } else {
+                                                    "Save YAML"
+                                                })
+                                                .on_click(move |_, _, cx| {
+                                                    store_yaml_save.update(cx, |s, cx| {
+                                                        s.yaml_save_nonce =
+                                                            s.yaml_save_nonce.wrapping_add(1);
+                                                        cx.notify();
+                                                    });
+                                                }),
+                                        );
+                                } else {
+                                    r = r
+                                        .child(
+                                            AppButton::new("hdr-proj-yaml")
+                                                .outline()
+                                                .icon(IconName::FileCode)
+                                                .label("YAML")
+                                                .on_click(move |_, _, cx| {
+                                                    store_yaml.update(cx, |s, cx| {
+                                                        s.project_detail_tab =
+                                                            ProjectDetailTab::Yaml;
+                                                        cx.notify();
+                                                    });
+                                                }),
+                                        )
+                                        .child(
+                                            AppButton::new("hdr-proj-add-cmd")
+                                                .primary()
+                                                .icon(IconName::Plus)
+                                                .label("Add Command")
+                                                .on_click(move |_, window, cx| {
+                                                    open_command_dialog(
+                                                        store_add_pcmd.clone(),
+                                                        None,
+                                                        CommandScope::Project,
+                                                        Some(app_c.machine_id.clone()),
+                                                        Some(app_c.id.clone()),
+                                                        Some(app_c.path.clone()),
+                                                        window,
+                                                        cx,
+                                                    );
+                                                }),
+                                        );
+                                }
+                                r = r.child(
+                                    AppButton::new("hdr-proj-more")
                                             .ghost()
                                             .icon_only()
                                             .icon(IconName::Ellipsis)

@@ -1,5 +1,6 @@
 use crate::app::{AppRoute, AppStore};
 use crate::entities::{CommandScope, MachineStatus};
+use crate::shared::assets::APP_ICON_PATH;
 use crate::shared::theme::{DesignTokens, studio_palette};
 use crate::ui::numeric_badge;
 use crate::widgets::{
@@ -8,7 +9,7 @@ use crate::widgets::{
 };
 use gpui::{
     Context, Entity, Hsla, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px, rgb,
+    StatefulInteractiveElement, Styled, Window, div, img, prelude::FluentBuilder as _, px, rgb,
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
@@ -601,19 +602,8 @@ impl Render for AppSidebar {
                                                 });
                                             })
                                             .child(
-                                                div()
-                                                    .size(DesignTokens::BRAND_ICON_SIZE)
-                                                    .rounded(DesignTokens::RADIUS_MD)
-                                                    .bg(pal.primary)
-                                                    .shadow_xs()
-                                                    .flex()
-                                                    .items_center()
-                                                    .justify_center()
-                                                    .child(
-                                                        Icon::new(IconName::SquareTerminal)
-                                                            .small()
-                                                            .text_color(pal.on_primary),
-                                                    ),
+                                                img(APP_ICON_PATH)
+                                                    .size(DesignTokens::BRAND_ICON_SIZE),
                                             )
                                             .child(
                                                 div()

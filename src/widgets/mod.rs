@@ -1,9 +1,11 @@
 pub mod command_center;
 pub mod command_dialog;
 pub mod context_header;
+pub mod env_manager;
 pub mod machine_dialog;
+pub mod new_env_dialog;
 pub mod project_dialog;
 pub mod quick_terminal;
 pub mod service_dialog;
 pub mod sidebar;
-pub mod yaml_editor_dialog;
+pub mod yaml_editor_view;

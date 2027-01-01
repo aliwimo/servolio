@@ -175,21 +175,6 @@ pub fn command_row(
                         .gap_1p5()
                         // Inline Terminal toggle button when command has run
                         .when(has_exec, |el| {
-                            let toggle_bg = if is_term_expanded {
-                                pal.tag_bg
-                            } else {
-                                pal.card
-                            };
-                            let toggle_hover_bg = if is_term_expanded {
-                                pal.surface_highest
-                            } else {
-                                pal.card_hover
-                            };
-                            let toggle_fg = if is_term_expanded {
-                                pal.on_surface
-                            } else {
-                                pal.on_surface_variant
-                            };
                             let chevron = if is_term_expanded {
                                 IconName::ChevronUp
                             } else {
@@ -201,47 +186,33 @@ pub fn command_row(
                                 pal.on_surface_variant
                             };
                             el.child(
-                                div()
-                                    .id(SharedString::from(format!(
-                                        "{}-term-toggle-{}",
-                                        id_prefix, idx
-                                    )))
-                                    .px_2p5()
-                                    .py(px(5.0))
-                                    .rounded(DesignTokens::RADIUS_MD)
-                                    .bg(toggle_bg)
-                                    .border_1()
-                                    .border_color(pal.outline_variant)
-                                    .cursor_pointer()
-                                    .hover(move |s| s.bg(toggle_hover_bg).text_color(pal.on_surface))
-                                    .flex()
-                                    .items_center()
-                                    .gap_1p5()
-                                    .on_click(move |_, _, cx| {
-                                        store_toggle.update(cx, |s, cx| {
-                                            s.toggle_inline_terminal(&cmd_id_toggle, cx);
-                                        });
-                                    })
-                                    .child(
-                                        Icon::new(IconName::SquareTerminal)
-                                            .xsmall()
-                                            .text_color(term_icon_color),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_weight(gpui::FontWeight::MEDIUM)
-                                            .text_color(toggle_fg)
-                                            .child("Terminal"),
-                                    )
-                                    .child(
-                                        Icon::new(chevron)
-                                            .xsmall()
-                                            .text_color(pal.on_surface_variant),
-                                    ),
+                                AppButton::new(SharedString::from(format!(
+                                    "{}-term-toggle-{}",
+                                    id_prefix, idx
+                                )))
+                                .outline()
+                                .sm()
+                                .toggled(is_term_expanded)
+                                .icon(Icon::new(IconName::SquareTerminal).text_color(term_icon_color))
+                                .label("Terminal")
+                                .tooltip(if is_term_expanded {
+                                    "Hide terminal"
+                                } else {
+                                    "Show terminal"
+                                })
+                                .child(
+                                    Icon::new(chevron)
+                                        .xsmall()
+                                        .text_color(pal.on_surface_variant),
+                                )
+                                .on_click(move |_, _, cx| {
+                                    store_toggle.update(cx, |s, cx| {
+                                        s.toggle_inline_terminal(&cmd_id_toggle, cx);
+                                    });
+                                }),
                             )
                         })
-                        // Primary Run button (emerald teal) or Stop button (error container)
+                        // Primary Run button (emerald teal) or Stop button (danger)
                         .when(!is_running, |el| {
                             el.child(
                                 AppButton::new(SharedString::from(format!(
@@ -269,29 +240,20 @@ pub fn command_row(
                         .when(is_running, |el| {
                             let ex_id_stop = latest_exec.as_ref().unwrap().id.clone();
                             el.child(
-                                div()
-                                    .id(SharedString::from(format!("{}-stop-{}", id_prefix, idx)))
-                                    .px_3()
-                                    .py(px(5.0))
-                                    .rounded(DesignTokens::RADIUS_MD)
-                                    .bg(pal.error_container)
-                                    .text_color(pal.on_error_container)
-                                    .cursor_pointer()
-                                    .hover(move |s| {
-                                        s.bg(pal.error).text_color(pal.on_error)
-                                    })
-                                    .flex()
-                                    .items_center()
-                                    .gap_1()
-                                    .text_xs()
-                                    .font_weight(gpui::FontWeight::MEDIUM)
-                                    .on_click(move |_, _, cx| {
-                                        store_stop.update(cx, |s, cx| {
-                                            s.stop_execution(&ex_id_stop, cx);
-                                        });
-                                    })
-                                    .child(Icon::new(IconName::Square).xsmall())
-                                    .child("Stop"),
+                                AppButton::new(SharedString::from(format!(
+                                    "{}-stop-{}",
+                                    id_prefix, idx
+                                )))
+                                .danger()
+                                .sm()
+                                .icon(IconName::Square)
+                                .label("Stop")
+                                .tooltip("Stop running command")
+                                .on_click(move |_, _, cx| {
+                                    store_stop.update(cx, |s, cx| {
+                                        s.stop_execution(&ex_id_stop, cx);
+                                    });
+                                }),
                             )
                         })
                         .child(

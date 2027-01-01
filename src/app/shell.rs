@@ -139,10 +139,14 @@ impl ServolioShell {
                     });
                 }
                 ShortcutAction::ToggleTerminal => {
-                    self.store.update(cx, |s, cx| {
-                        s.terminal_open = !s.terminal_open;
-                        cx.notify();
-                    });
+                    let show_quick_terminal = !matches!(
+                        self.store.read(cx).route,
+                        AppRoute::Settings | AppRoute::Overview | AppRoute::Processes
+                    );
+                    if show_quick_terminal {
+                        self.quick_terminal
+                            .update(cx, |qt, cx| qt.focus_input(window, cx));
+                    }
                 }
                 ShortcutAction::OpenSettings => {
                     self.store.update(cx, |s, cx| {

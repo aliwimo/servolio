@@ -28,6 +28,7 @@ gpui_kit::assets::icon_assets!(
         Command,
         Contrast,
         Copy,
+        CornerDownLeft,
         Cylinder,
         Database,
         ExternalLink,
