@@ -8,4 +8,5 @@ pub mod project_dialog;
 pub mod quick_terminal;
 pub mod service_dialog;
 pub mod sidebar;
+pub mod workflow_dialog;
 pub mod yaml_editor_view;

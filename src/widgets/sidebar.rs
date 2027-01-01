@@ -1,11 +1,10 @@
 use crate::app::{AppRoute, AppStore};
-use crate::entities::{CommandScope, MachineStatus};
+use crate::entities::MachineStatus;
 use crate::shared::assets::APP_ICON_PATH;
 use crate::shared::theme::{DesignTokens, studio_palette};
 use crate::ui::numeric_badge;
 use crate::widgets::{
-    command_dialog::open_command_dialog, machine_dialog::open_machine_dialog,
-    project_dialog::open_project_dialog,
+    machine_dialog::open_machine_dialog, project_dialog::open_project_dialog,
 };
 use gpui::{
     Context, Entity, Hsla, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
@@ -369,175 +368,6 @@ impl Render for AppSidebar {
                 );
             }
 
-            // Commands row under machine
-            let is_commands_active =
-                selected_machine_id == mid && matches!(route, AppRoute::Commands);
-            let store_cmds = self.store.clone();
-            let store_cmds_ctx = self.store.clone();
-            let mid_cmds = mid.clone();
-            let mid_cmds_ctx = mid.clone();
-
-            sub_rows.push(
-                div()
-                    .id(SharedString::from(format!("nav-cmds-{}", mid)))
-                    .w_full()
-                    .px_2()
-                    .py_1()
-                    .rounded(DesignTokens::RADIUS_MD)
-                    .cursor_pointer()
-                    .when(is_commands_active, |d| {
-                        d.bg(pal.card).shadow_xs().text_color(pal.on_surface)
-                    })
-                    .when(!is_commands_active, |d| {
-                        d.text_color(pal.on_surface_variant)
-                            .hover(move |s| s.bg(pal.card_hover).text_color(pal.on_surface))
-                    })
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap_2()
-                    .on_click(move |_, _, cx| {
-                        store_cmds.update(cx, |s, cx| {
-                            s.select_machine(mid_cmds.clone(), cx);
-                            s.navigate(AppRoute::Commands, cx);
-                        });
-                    })
-                    .context_menu(move |menu, _, _| {
-                        let s_new = store_cmds_ctx.clone();
-                        let m_new = mid_cmds_ctx.clone();
-                        menu.item(
-                            PopupMenuItem::new("New command...")
-                                .icon(IconName::Plus)
-                                .on_click(move |_, window, cx| {
-                                    open_command_dialog(
-                                        s_new.clone(),
-                                        None,
-                                        CommandScope::Machine,
-                                        Some(m_new.clone()),
-                                        None,
-                                        None,
-                                        window,
-                                        cx,
-                                    );
-                                }),
-                        )
-                    })
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(Icon::new(IconName::Code).xsmall().text_color(
-                                if is_commands_active {
-                                    pal.text_accent
-                                } else {
-                                    pal.on_surface_variant
-                                },
-                            ))
-                            .child(div().text_size(px(13.0)).truncate().child("Commands")),
-                    )
-                    .into_any_element(),
-            );
-
-            // Services row under machine
-            let is_services_active =
-                selected_machine_id == mid && matches!(route, AppRoute::Services);
-            let store_services = self.store.clone();
-            let mid_services = mid.clone();
-
-            sub_rows.push(
-                div()
-                    .id(SharedString::from(format!("nav-services-{}", mid)))
-                    .w_full()
-                    .px_2()
-                    .py_1()
-                    .rounded(DesignTokens::RADIUS_MD)
-                    .cursor_pointer()
-                    .when(is_services_active, |d| {
-                        d.bg(pal.card).shadow_xs().text_color(pal.on_surface)
-                    })
-                    .when(!is_services_active, |d| {
-                        d.text_color(pal.on_surface_variant)
-                            .hover(move |s| s.bg(pal.card_hover).text_color(pal.on_surface))
-                    })
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap_2()
-                    .on_click(move |_, _, cx| {
-                        store_services.update(cx, |s, cx| {
-                            s.select_machine(mid_services.clone(), cx);
-                            s.navigate(AppRoute::Services, cx);
-                        });
-                    })
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(Icon::new(IconName::Database).xsmall().text_color(
-                                if is_services_active {
-                                    pal.text_accent
-                                } else {
-                                    pal.on_surface_variant
-                                },
-                            ))
-                            .child(div().text_size(px(13.0)).truncate().child("Services")),
-                    )
-                    .into_any_element(),
-            );
-
-            // Open Ports row under machine
-            let is_ports_active =
-                selected_machine_id == mid && matches!(route, AppRoute::OpenPorts);
-            let store_ports = self.store.clone();
-            let mid_ports = mid.clone();
-
-            sub_rows.push(
-                div()
-                    .id(SharedString::from(format!("nav-ports-{}", mid)))
-                    .w_full()
-                    .px_2()
-                    .py_1()
-                    .rounded(DesignTokens::RADIUS_MD)
-                    .cursor_pointer()
-                    .when(is_ports_active, |d| {
-                        d.bg(pal.card).shadow_xs().text_color(pal.on_surface)
-                    })
-                    .when(!is_ports_active, |d| {
-                        d.text_color(pal.on_surface_variant)
-                            .hover(move |s| s.bg(pal.card_hover).text_color(pal.on_surface))
-                    })
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap_2()
-                    .on_click(move |_, _, cx| {
-                        store_ports.update(cx, |s, cx| {
-                            s.select_machine(mid_ports.clone(), cx);
-                            s.navigate(AppRoute::OpenPorts, cx);
-                        });
-                    })
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(Icon::new(IconName::Network).xsmall().text_color(
-                                if is_ports_active {
-                                    pal.text_accent
-                                } else {
-                                    pal.on_surface_variant
-                                },
-                            ))
-                            .child(div().text_size(px(13.0)).truncate().child("Ports")),
-                    )
-                    .into_any_element(),
-            );
-
             machine_blocks.push(
                 div()
                     .w_full()
@@ -545,7 +375,7 @@ impl Render for AppSidebar {
                     .flex_col()
                     .gap_1()
                     .child(machine_row)
-                    .when(is_expanded, |d| {
+                    .when(is_expanded && !sub_rows.is_empty(), |d| {
                         d.child(div().pl_4().flex().flex_col().gap_1().children(sub_rows))
                     }),
             );

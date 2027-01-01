@@ -5,6 +5,7 @@ use crate::pages::{
     commands::CommandsPage, machine_overview::MachineOverviewPage, open_ports::OpenPortsPage,
     overview::OverviewPage, processes::ProcessesPage, project_detail::ProjectDetailPage,
     projects::ProjectsPage, services::ServicesPage, settings::SettingsPage,
+    workflow_editor::WorkflowEditorPage, workflows::WorkflowsPage,
 };
 use crate::shared::theme::apply_theme;
 use crate::widgets::{
@@ -30,6 +31,8 @@ pub struct ServolioShell {
     projects_page: Entity<ProjectsPage>,
     project_detail_page: Entity<ProjectDetailPage>,
     commands_page: Entity<CommandsPage>,
+    workflows_page: Entity<WorkflowsPage>,
+    workflow_editor_page: Entity<WorkflowEditorPage>,
     open_ports_page: Entity<OpenPortsPage>,
     services_page: Entity<ServicesPage>,
     processes_page: Entity<ProcessesPage>,
@@ -58,12 +61,23 @@ impl ServolioShell {
         let command_center = cx.new(|cx| CommandCenterModal::new(store.clone(), window, cx));
 
         let overview_page = cx.new(|_| OverviewPage::new(store.clone()));
-        let machine_overview_page = cx.new(|_| MachineOverviewPage::new(store.clone()));
         let projects_page = cx.new(|cx| ProjectsPage::new(store.clone(), window, cx));
         let project_detail_page = cx.new(|cx| ProjectDetailPage::new(store.clone(), window, cx));
         let commands_page = cx.new(|cx| CommandsPage::new(store.clone(), window, cx));
+        let workflows_page = cx.new(|cx| WorkflowsPage::new(store.clone(), window, cx));
+        let workflow_editor_page =
+            cx.new(|cx| WorkflowEditorPage::new(store.clone(), window, cx));
         let open_ports_page = cx.new(|cx| OpenPortsPage::new(store.clone(), window, cx));
         let services_page = cx.new(|cx| ServicesPage::new(store.clone(), window, cx));
+        let machine_overview_page = cx.new(|_| {
+            MachineOverviewPage::new(
+                store.clone(),
+                commands_page.clone(),
+                workflows_page.clone(),
+                open_ports_page.clone(),
+                services_page.clone(),
+            )
+        });
         let processes_page = cx.new(|cx| ProcessesPage::new(store.clone(), window, cx));
         let settings_page = cx.new(|cx| SettingsPage::new(store.clone(), window, cx));
 
@@ -93,6 +107,8 @@ impl ServolioShell {
             projects_page,
             project_detail_page,
             commands_page,
+            workflows_page,
+            workflow_editor_page,
             open_ports_page,
             services_page,
             processes_page,
@@ -243,6 +259,12 @@ impl Render for ServolioShell {
                                         }
                                         AppRoute::Commands => {
                                             self.commands_page.clone().into_any_element()
+                                        }
+                                        AppRoute::Workflows => {
+                                            self.workflows_page.clone().into_any_element()
+                                        }
+                                        AppRoute::WorkflowEditor => {
+                                            self.workflow_editor_page.clone().into_any_element()
                                         }
                                         AppRoute::OpenPorts => {
                                             self.open_ports_page.clone().into_any_element()

@@ -152,3 +152,66 @@ pub fn write_machine_file(machine: &Machine, path: &str, content: &str) -> Resul
         }
     }
 }
+
+/// Lists filenames inside a directory on a local or remote machine (returns empty vec if directory does not exist).
+pub fn list_machine_dir_files(machine: &Machine, dir_path: &str) -> Result<Vec<String>, String> {
+    if machine.is_local() {
+        let expanded = expand_tilde(dir_path);
+        let p = std::path::Path::new(&expanded);
+        if !p.exists() || !p.is_dir() {
+            return Ok(Vec::new());
+        }
+        let mut names = Vec::new();
+        let entries = std::fs::read_dir(p)
+            .map_err(|e| format!("Failed to read directory {}: {}", expanded, e))?;
+        for entry in entries.flatten() {
+            if entry.file_type().map(|t| t.is_file()).unwrap_or(false) {
+                if let Some(name) = entry.file_name().to_str() {
+                    names.push(name.to_string());
+                }
+            }
+        }
+        names.sort();
+        Ok(names)
+    } else {
+        let remote_cmd = format!(
+            "if [ -d {} ]; then ls -1A {}; fi",
+            shell_escape(dir_path),
+            shell_escape(dir_path)
+        );
+        let (mut cmd, _guard) = build_ssh_command(machine, &remote_cmd)?;
+        let out = cmd.output().map_err(|e| format!("SSH error: {}", e))?;
+        if out.status.success() {
+            let mut names: Vec<String> = String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty())
+                .collect();
+            names.sort();
+            Ok(names)
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+        }
+    }
+}
+
+/// Deletes a file on a local or remote machine.
+pub fn delete_machine_file(machine: &Machine, path: &str) -> Result<(), String> {
+    if machine.is_local() {
+        let expanded = expand_tilde(path);
+        if std::path::Path::new(&expanded).exists() {
+            std::fs::remove_file(&expanded)
+                .map_err(|e| format!("Failed to delete {}: {}", expanded, e))?;
+        }
+        Ok(())
+    } else {
+        let remote_cmd = format!("rm -f {}", shell_escape(path));
+        let (mut cmd, _guard) = build_ssh_command(machine, &remote_cmd)?;
+        let out = cmd.output().map_err(|e| format!("SSH error: {}", e))?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+        }
+    }
+}

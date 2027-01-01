@@ -1,9 +1,13 @@
 use crate::app::{AppRoute, AppStore};
-use crate::entities::{Machine, MachineStatus};
+use crate::entities::{Machine, MachineOverviewTab, MachineStatus};
+use crate::pages::{
+    commands::CommandsPage, open_ports::OpenPortsPage, services::ServicesPage,
+    workflows::WorkflowsPage,
+};
 use crate::shared::theme::{DesignTokens, studio_palette};
 use crate::ui::{
-    AppButton, empty_state, grouped_list_card, mono_text, page_container, project_card,
-    section_header,
+    AppButton, empty_state, grouped_list_card, mono_text, numeric_badge, page_container,
+    project_card, section_header,
 };
 use crate::widgets::project_dialog::open_project_dialog;
 use gpui::{
@@ -19,11 +23,27 @@ use gpui_kit::component::{Disableable, Icon, Sizable};
 
 pub struct MachineOverviewPage {
     store: Entity<AppStore>,
+    commands_page: Entity<CommandsPage>,
+    workflows_page: Entity<WorkflowsPage>,
+    open_ports_page: Entity<OpenPortsPage>,
+    services_page: Entity<ServicesPage>,
 }
 
 impl MachineOverviewPage {
-    pub fn new(store: Entity<AppStore>) -> Self {
-        Self { store }
+    pub fn new(
+        store: Entity<AppStore>,
+        commands_page: Entity<CommandsPage>,
+        workflows_page: Entity<WorkflowsPage>,
+        open_ports_page: Entity<OpenPortsPage>,
+        services_page: Entity<ServicesPage>,
+    ) -> Self {
+        Self {
+            store,
+            commands_page,
+            workflows_page,
+            open_ports_page,
+            services_page,
+        }
     }
 
     fn spec_cell(
@@ -259,6 +279,7 @@ impl Render for MachineOverviewPage {
                 .into_any_element();
         }
 
+        let active_tab = state.machine_overview_tab;
         let apps: Vec<_> = state
             .applications
             .iter()
@@ -373,12 +394,145 @@ impl Render for MachineOverviewPage {
         let store_add_proj = self.store.clone();
         let store_all_projs = self.store.clone();
 
-        div()
-            .id("machine-overview-scroll")
-            .size_full()
-            .overflow_y_scrollbar()
-            .p(DesignTokens::PAGE_PADDING)
+        let make_tab = |id: &'static str,
+                        label: &'static str,
+                        icon: IconName,
+                        badge: Option<usize>,
+                        tab: MachineOverviewTab,
+                        cx: &App| {
+            let is_active = active_tab == tab;
+            let store_t = self.store.clone();
+            div()
+                .id(id)
+                .pb_2p5()
+                .cursor_pointer()
+                .flex()
+                .items_center()
+                .gap_1p5()
+                .border_b_2()
+                .border_color(if is_active {
+                    pal.primary
+                } else {
+                    gpui::transparent_black()
+                })
+                .text_sm()
+                .font_weight(if is_active {
+                    gpui::FontWeight::SEMIBOLD
+                } else {
+                    gpui::FontWeight::MEDIUM
+                })
+                .text_color(if is_active {
+                    pal.on_surface
+                } else {
+                    pal.on_surface_variant
+                })
+                .hover(move |s| s.text_color(pal.on_surface))
+                .on_click(move |_, _, cx| {
+                    store_t.update(cx, |s, cx| {
+                        s.set_machine_overview_tab(tab, cx);
+                    });
+                })
+                .child(Icon::new(icon).xsmall().text_color(if is_active {
+                    pal.text_accent
+                } else {
+                    pal.on_surface_variant
+                }))
+                .child(label)
+                .when_some(badge, |d, count| {
+                    d.child(numeric_badge(count.to_string(), cx))
+                })
+        };
+
+        let tab_bar = div()
+            .w_full()
+            .flex_shrink_0()
+            .px(DesignTokens::PAGE_PADDING)
+            .pt(DesignTokens::GAP_MD)
             .child(
+                div()
+                    .w_full()
+                    .max_w(DesignTokens::PAGE_MAX_WIDTH)
+                    .mx_auto()
+                    .border_b_1()
+                    .border_color(pal.outline_variant)
+                    .flex()
+                    .items_center()
+                    .gap_5()
+                    .child(make_tab(
+                        "mo-tab-projects",
+                        "Projects",
+                        IconName::Folder,
+                        Some(app_count),
+                        MachineOverviewTab::Projects,
+                        cx,
+                    ))
+                    .child(make_tab(
+                        "mo-tab-commands",
+                        "Commands",
+                        IconName::Code,
+                        None,
+                        MachineOverviewTab::Commands,
+                        cx,
+                    ))
+                    .child(make_tab(
+                        "mo-tab-workflows",
+                        "Workflows",
+                        IconName::ListChecks,
+                        None,
+                        MachineOverviewTab::Workflows,
+                        cx,
+                    ))
+                    .child(make_tab(
+                        "mo-tab-ports",
+                        "Ports",
+                        IconName::Network,
+                        None,
+                        MachineOverviewTab::Ports,
+                        cx,
+                    ))
+                    .child(make_tab(
+                        "mo-tab-services",
+                        "Services",
+                        IconName::Database,
+                        None,
+                        MachineOverviewTab::Services,
+                        cx,
+                    )),
+            );
+
+        if active_tab != MachineOverviewTab::Projects {
+            let tab_content = match active_tab {
+                MachineOverviewTab::Commands => self.commands_page.clone().into_any_element(),
+                MachineOverviewTab::Workflows => self.workflows_page.clone().into_any_element(),
+                MachineOverviewTab::Ports => self.open_ports_page.clone().into_any_element(),
+                MachineOverviewTab::Services => self.services_page.clone().into_any_element(),
+                MachineOverviewTab::Projects => unreachable!(),
+            };
+            return div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .overflow_hidden()
+                .child(tab_bar)
+                .child(div().flex_1().min_h_0().w_full().child(tab_content))
+                .into_any_element();
+        }
+
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .child(tab_bar)
+            .child(
+                div()
+                    .id("machine-overview-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .overflow_y_scrollbar()
+                    .p(DesignTokens::PAGE_PADDING)
+                    .child(
                 page_container()
                     .gap(DesignTokens::GAP_XL)
                     // 1. Machine Telemetry Strip (Grouped 4-column card with vertical hairlines)
@@ -483,7 +637,10 @@ impl Render for MachineOverviewPage {
                                                     .hover(|s| s.opacity(0.8))
                                                     .on_click(move |_, _, cx| {
                                                         store_services_link.update(cx, |s, cx| {
-                                                            s.navigate(AppRoute::Services, cx);
+                                                            s.set_machine_overview_tab(
+                                                                MachineOverviewTab::Services,
+                                                                cx,
+                                                            );
                                                         });
                                                     })
                                                     .child(format!(
@@ -506,7 +663,10 @@ impl Render for MachineOverviewPage {
                                                     .hover(|s| s.opacity(0.8))
                                                     .on_click(move |_, _, cx| {
                                                         store_ports.update(cx, |s, cx| {
-                                                            s.navigate(AppRoute::OpenPorts, cx);
+                                                            s.set_machine_overview_tab(
+                                                                MachineOverviewTab::Ports,
+                                                                cx,
+                                                            );
                                                         });
                                                     })
                                                     .child(format!(
@@ -699,6 +859,7 @@ impl Render for MachineOverviewPage {
                                 )
                             }),
                     ),
+            ),
             )
             .into_any_element()
     }

@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 pub enum ProjectDetailTab {
     #[default]
     Commands,
+    Workflows,
     EnvFiles,
     Yaml,
 }

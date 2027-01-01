@@ -1,5 +1,6 @@
 use crate::app::{AppRoute, AppStore};
 use crate::entities::ProjectDetailTab;
+use crate::pages::workflows::WorkflowsPage;
 use crate::shared::theme::{DesignTokens, studio_palette};
 use crate::ui::{
     AppInput, command_row, empty_state, grouped_list_card, numeric_badge, page_container,
@@ -8,7 +9,7 @@ use crate::ui::{
 use crate::widgets::env_manager::EnvManagerView;
 use crate::widgets::yaml_editor_view::YamlEditorView;
 use gpui::{
-    AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
+    App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 use gpui_kit::assets::IconName;
@@ -16,10 +17,11 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{Icon, Sizable};
 
-/// Project Detail Page with `Commands`, `.env Files`, and `YAML` tabs.
+/// Project Detail Page with `Commands`, `Workflows`, and `Env` tabs (plus `YAML` via header button).
 pub struct ProjectDetailPage {
     store: Entity<AppStore>,
     search_input: Entity<InputState>,
+    workflows_page: Entity<WorkflowsPage>,
     env_manager: Entity<EnvManagerView>,
     yaml_editor: Entity<YamlEditorView>,
 }
@@ -28,11 +30,14 @@ impl ProjectDetailPage {
     pub fn new(store: Entity<AppStore>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Filter commands..."));
+        let workflows_page =
+            cx.new(|cx| WorkflowsPage::new_for_project(store.clone(), window, cx));
         let env_manager = cx.new(|cx| EnvManagerView::new(store.clone(), window, cx));
         let yaml_editor = cx.new(|cx| YamlEditorView::new(store.clone(), window, cx));
         Self {
             store,
             search_input,
+            workflows_page,
             env_manager,
             yaml_editor,
         }
@@ -78,213 +83,157 @@ impl Render for ProjectDetailPage {
             .cloned()
             .collect();
 
-        let store_tab_cmds = self.store.clone();
-        let store_tab_env = self.store.clone();
-        let store_tab_yaml = self.store.clone();
+        let make_tab = |id: &'static str,
+                        label: &'static str,
+                        icon: IconName,
+                        badge: Option<usize>,
+                        tab: ProjectDetailTab,
+                        cx: &App| {
+            let is_active = active_tab == tab;
+            let store_t = self.store.clone();
+            div()
+                .id(id)
+                .pb_2p5()
+                .cursor_pointer()
+                .flex()
+                .items_center()
+                .gap_1p5()
+                .border_b_2()
+                .border_color(if is_active {
+                    pal.primary
+                } else {
+                    gpui::transparent_black()
+                })
+                .text_sm()
+                .font_weight(if is_active {
+                    gpui::FontWeight::SEMIBOLD
+                } else {
+                    gpui::FontWeight::MEDIUM
+                })
+                .text_color(if is_active {
+                    pal.on_surface
+                } else {
+                    pal.on_surface_variant
+                })
+                .hover(move |s| s.text_color(pal.on_surface))
+                .on_click(move |_, _, cx| {
+                    store_t.update(cx, |s, cx| {
+                        s.project_detail_tab = tab;
+                        if tab == ProjectDetailTab::Workflows {
+                            s.refresh_workflows(cx);
+                        }
+                        cx.notify();
+                    });
+                })
+                .child(Icon::new(icon).xsmall().text_color(if is_active {
+                    pal.text_accent
+                } else {
+                    pal.on_surface_variant
+                }))
+                .child(label)
+                .when_some(badge, |d, count| {
+                    d.child(numeric_badge(count.to_string(), cx))
+                })
+        };
+
+        let tab_bar = div()
+            .w_full()
+            .flex_shrink_0()
+            .px(DesignTokens::PAGE_PADDING)
+            .pt(DesignTokens::GAP_MD)
+            .child(
+                div()
+                    .w_full()
+                    .max_w(DesignTokens::PAGE_MAX_WIDTH)
+                    .mx_auto()
+                    .border_b_1()
+                    .border_color(pal.outline_variant)
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_5()
+                            .child(make_tab(
+                                "proj-tab-commands",
+                                "Commands",
+                                IconName::SquareTerminal,
+                                Some(total_cmds),
+                                ProjectDetailTab::Commands,
+                                cx,
+                            ))
+                            .child(make_tab(
+                                "proj-tab-workflows",
+                                "Workflows",
+                                IconName::ListChecks,
+                                None,
+                                ProjectDetailTab::Workflows,
+                                cx,
+                            ))
+                            .child(make_tab(
+                                "proj-tab-env",
+                                "Env",
+                                IconName::FileText,
+                                None,
+                                ProjectDetailTab::EnvFiles,
+                                cx,
+                            )),
+                    )
+                    .when(active_tab == ProjectDetailTab::EnvFiles, |d| {
+                        d.child(
+                            div()
+                                .pb_2p5()
+                                .text_xs()
+                                .text_color(pal.on_surface_variant)
+                                .child(format!(
+                                    "{} environment {} detected",
+                                    env_count,
+                                    if env_count == 1 { "file" } else { "files" }
+                                )),
+                        )
+                    }),
+            );
+
+        if active_tab == ProjectDetailTab::Workflows {
+            return div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .overflow_hidden()
+                .child(tab_bar)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .w_full()
+                        .child(self.workflows_page.clone()),
+                )
+                .into_any_element();
+        }
 
         div()
-            .id("project-detail-scroll")
             .size_full()
-            .overflow_y_scrollbar()
-            .p(DesignTokens::PAGE_PADDING)
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .child(tab_bar)
             .child(
-                page_container().child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(DesignTokens::GAP_MD)
-                        // Tab bar: Commands | .env Files
-                        .child(
+                div()
+                    .id("project-detail-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .overflow_y_scrollbar()
+                    .p(DesignTokens::PAGE_PADDING)
+                    .child(
+                        page_container().child(
                             div()
-                                .w_full()
-                                .border_b_1()
-                                .border_color(pal.outline_variant)
                                 .flex()
-                                .items_center()
-                                .justify_between()
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap_5()
-                                        .child(
-                                            div()
-                                                .id("proj-tab-commands")
-                                                .pb_2p5()
-                                                .cursor_pointer()
-                                                .flex()
-                                                .items_center()
-                                                .gap_1p5()
-                                                .border_b_2()
-                                                .border_color(
-                                                    if active_tab == ProjectDetailTab::Commands {
-                                                        pal.primary
-                                                    } else {
-                                                        gpui::transparent_black()
-                                                    },
-                                                )
-                                                .text_sm()
-                                                .font_weight(
-                                                    if active_tab == ProjectDetailTab::Commands {
-                                                        gpui::FontWeight::SEMIBOLD
-                                                    } else {
-                                                        gpui::FontWeight::MEDIUM
-                                                    },
-                                                )
-                                                .text_color(
-                                                    if active_tab == ProjectDetailTab::Commands {
-                                                        pal.on_surface
-                                                    } else {
-                                                        pal.on_surface_variant
-                                                    },
-                                                )
-                                                .on_click(move |_, _, cx| {
-                                                    store_tab_cmds.update(cx, |s, cx| {
-                                                        s.project_detail_tab =
-                                                            ProjectDetailTab::Commands;
-                                                        cx.notify();
-                                                    });
-                                                })
-                                                .child(
-                                                    Icon::new(IconName::SquareTerminal)
-                                                        .xsmall()
-                                                        .text_color(
-                                                            if active_tab
-                                                                == ProjectDetailTab::Commands
-                                                            {
-                                                                pal.text_accent
-                                                            } else {
-                                                                pal.on_surface_variant
-                                                            },
-                                                        ),
-                                                )
-                                                .child("Commands")
-                                                .child(numeric_badge(total_cmds.to_string(), cx)),
-                                        )
-                                        .child(
-                                            div()
-                                                .id("proj-tab-env")
-                                                .pb_2p5()
-                                                .cursor_pointer()
-                                                .flex()
-                                                .items_center()
-                                                .gap_1p5()
-                                                .border_b_2()
-                                                .border_color(
-                                                    if active_tab == ProjectDetailTab::EnvFiles {
-                                                        pal.primary
-                                                    } else {
-                                                        gpui::transparent_black()
-                                                    },
-                                                )
-                                                .text_sm()
-                                                .font_weight(
-                                                    if active_tab == ProjectDetailTab::EnvFiles {
-                                                        gpui::FontWeight::SEMIBOLD
-                                                    } else {
-                                                        gpui::FontWeight::MEDIUM
-                                                    },
-                                                )
-                                                .text_color(
-                                                    if active_tab == ProjectDetailTab::EnvFiles {
-                                                        pal.on_surface
-                                                    } else {
-                                                        pal.on_surface_variant
-                                                    },
-                                                )
-                                                .on_click(move |_, _, cx| {
-                                                    store_tab_env.update(cx, |s, cx| {
-                                                        s.project_detail_tab =
-                                                            ProjectDetailTab::EnvFiles;
-                                                        cx.notify();
-                                                    });
-                                                })
-                                                .child(
-                                                    Icon::new(IconName::FileText)
-                                                        .xsmall()
-                                                        .text_color(
-                                                            if active_tab
-                                                                == ProjectDetailTab::EnvFiles
-                                                            {
-                                                                pal.text_accent
-                                                            } else {
-                                                                pal.on_surface_variant
-                                                            },
-                                                        ),
-                                                )
-                                                .child(".env Files")
-                                                .when(env_count > 0, |d| {
-                                                    d.child(numeric_badge(env_count.to_string(), cx))
-                                                }),
-                                        )
-                                        .child(
-                                            div()
-                                                .id("proj-tab-yaml")
-                                                .pb_2p5()
-                                                .cursor_pointer()
-                                                .flex()
-                                                .items_center()
-                                                .gap_1p5()
-                                                .border_b_2()
-                                                .border_color(
-                                                    if active_tab == ProjectDetailTab::Yaml {
-                                                        pal.primary
-                                                    } else {
-                                                        gpui::transparent_black()
-                                                    },
-                                                )
-                                                .text_sm()
-                                                .font_weight(
-                                                    if active_tab == ProjectDetailTab::Yaml {
-                                                        gpui::FontWeight::SEMIBOLD
-                                                    } else {
-                                                        gpui::FontWeight::MEDIUM
-                                                    },
-                                                )
-                                                .text_color(
-                                                    if active_tab == ProjectDetailTab::Yaml {
-                                                        pal.on_surface
-                                                    } else {
-                                                        pal.on_surface_variant
-                                                    },
-                                                )
-                                                .on_click(move |_, _, cx| {
-                                                    store_tab_yaml.update(cx, |s, cx| {
-                                                        s.project_detail_tab =
-                                                            ProjectDetailTab::Yaml;
-                                                        cx.notify();
-                                                    });
-                                                })
-                                                .child(
-                                                    Icon::new(IconName::FileCode)
-                                                        .xsmall()
-                                                        .text_color(
-                                                            if active_tab == ProjectDetailTab::Yaml
-                                                            {
-                                                                pal.text_accent
-                                                            } else {
-                                                                pal.on_surface_variant
-                                                            },
-                                                        ),
-                                                )
-                                                .child("YAML"),
-                                        ),
-                                )
-                                .when(active_tab == ProjectDetailTab::EnvFiles, |d| {
-                                    d.child(
-                                        div()
-                                            .pb_2p5()
-                                            .text_xs()
-                                            .text_color(pal.on_surface_variant)
-                                            .child(format!(
-                                                "{} environment {} detected",
-                                                env_count,
-                                                if env_count == 1 { "file" } else { "files" }
-                                            )),
-                                    )
-                                }),
-                        )
-                        // Active tab content
+                                .flex_col()
+                                .gap(DesignTokens::GAP_MD)
+                                // Active tab content
                         .when(active_tab == ProjectDetailTab::Commands, |el| {
                             el.child(section_header(
                                 "Project Commands",
@@ -344,6 +293,7 @@ impl Render for ProjectDetailPage {
                             el.child(self.yaml_editor.clone())
                         }),
                 ),
+            ),
             )
             .into_any_element()
     }

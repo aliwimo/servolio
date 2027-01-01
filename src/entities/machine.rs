@@ -1,5 +1,15 @@
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MachineOverviewTab {
+    #[default]
+    Projects,
+    Commands,
+    Workflows,
+    Ports,
+    Services,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MachineKind {
     Local,

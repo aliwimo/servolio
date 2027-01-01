@@ -1,7 +1,9 @@
 use crate::entities::{
     AppSettings, Application, CommandItem, CommandScope, CustomService, Execution, ExecutionStatus,
-    Machine, MachineStatus, OpenPortEntry, OutputLine, ProjectDetailTab, QuickRunLimit,
-    ServiceAction, ServiceEntry, ShortcutAction, ThemePreference,
+    Machine, MachineOverviewTab, MachineStatus, OnFailurePolicy, OpenPortEntry, OutputLine,
+    ProjectDetailTab,
+    QuickRunLimit, ServiceAction, ServiceEntry, ShortcutAction, ThemePreference,
+    WorkflowDefinition, WorkflowRunState, WorkflowRunStatus, WorkflowStepRunStatus,
 };
 use crate::features::{
     command_ops::start_command,
@@ -10,6 +12,9 @@ use crate::features::{
         terminate_port_process,
     },
     service_ops::{apply_service_action, scan_services_with_custom},
+    workflow_ops::{
+        delete_workflow_file, discover_workflows_for_machine, save_workflow_yaml,
+    },
     yaml_sync::{parse_yaml_commands, resolve_yaml_path, write_project_yaml},
 };
 use crate::shared::db::{Database, DbStats, LOCAL_MACHINE_ID};
@@ -30,6 +35,8 @@ pub enum AppRoute {
     Projects,
     ProjectDetail(String),
     Commands,
+    Workflows,
+    WorkflowEditor,
     OpenPorts,
     Services,
     Processes,
@@ -67,6 +74,7 @@ pub struct AppStore {
     pub command_center_open: bool,
     pub recording_shortcut: Option<ShortcutAction>,
 
+    pub machine_overview_tab: MachineOverviewTab,
     pub project_detail_tab: ProjectDetailTab,
     pub env_dirty: bool,
     pub env_save_nonce: u64,
@@ -75,6 +83,19 @@ pub struct AppStore {
     pub yaml_dirty: bool,
     pub yaml_save_nonce: u64,
     pub yaml_reload_nonce: u64,
+
+    pub workflows: Vec<WorkflowDefinition>,
+    pub workflow_runs: HashMap<String, WorkflowRunState>,
+    pub workflows_loading: bool,
+    pub selected_workflow_id: Option<String>,
+
+    pub workflow_editor_target_id: Option<String>,
+    pub workflow_editor_project_scoped: bool,
+    pub workflow_editor_initial_step: Option<usize>,
+    pub workflow_editor_return_route: AppRoute,
+    pub workflow_editor_path_preview: String,
+    pub workflow_editor_open_nonce: u64,
+    pub workflow_editor_save_nonce: u64,
 }
 
 impl AppStore {
@@ -122,6 +143,7 @@ impl AppStore {
             terminal_execution_id: None,
             command_center_open: false,
             recording_shortcut: None,
+            machine_overview_tab: MachineOverviewTab::Projects,
             project_detail_tab: ProjectDetailTab::Commands,
             env_dirty: false,
             env_save_nonce: 0,
@@ -130,6 +152,17 @@ impl AppStore {
             yaml_dirty: false,
             yaml_save_nonce: 0,
             yaml_reload_nonce: 0,
+            workflows: Vec::new(),
+            workflow_runs: HashMap::new(),
+            workflows_loading: false,
+            selected_workflow_id: None,
+            workflow_editor_target_id: None,
+            workflow_editor_project_scoped: false,
+            workflow_editor_initial_step: None,
+            workflow_editor_return_route: AppRoute::MachineOverview,
+            workflow_editor_path_preview: String::new(),
+            workflow_editor_open_nonce: 0,
+            workflow_editor_save_nonce: 0,
         })
     }
 
@@ -138,6 +171,7 @@ impl AppStore {
         self.refresh_local_metrics(cx);
         self.refresh_open_ports(cx);
         self.refresh_services(cx);
+        self.refresh_workflows(cx);
 
         // Live 2s background telemetry & running timer refresh when viewing MachineOverview or while commands run
         cx.spawn(async move |this, cx| {
@@ -241,10 +275,14 @@ impl AppStore {
 
     pub fn select_machine(&mut self, machine_id: String, cx: &mut Context<Self>) {
         self.expanded_machines.insert(machine_id.clone());
+        let changed = self.selected_machine_id != machine_id;
         self.selected_machine_id = machine_id;
         self.selected_application_id = None;
         if matches!(self.route, AppRoute::Overview | AppRoute::ProjectDetail(_)) {
             self.route = AppRoute::MachineOverview;
+        }
+        if changed {
+            self.refresh_workflows(cx);
         }
         cx.notify();
     }
@@ -274,9 +312,21 @@ impl AppStore {
         cx.notify();
     }
 
+    pub fn set_machine_overview_tab(&mut self, tab: MachineOverviewTab, cx: &mut Context<Self>) {
+        self.machine_overview_tab = tab;
+        match tab {
+            MachineOverviewTab::Ports => self.refresh_open_ports(cx),
+            MachineOverviewTab::Services => self.refresh_services(cx),
+            MachineOverviewTab::Workflows => self.refresh_workflows(cx),
+            _ => {}
+        }
+        cx.notify();
+    }
+
     pub fn navigate(&mut self, route: AppRoute, cx: &mut Context<Self>) {
         let should_scan_ports = matches!(route, AppRoute::OpenPorts);
         let should_scan_services = matches!(route, AppRoute::Services);
+        let should_scan_workflows = matches!(route, AppRoute::Workflows);
         if let AppRoute::ProjectDetail(ref id) = route {
             self.selected_application_id = Some(id.clone());
         } else if !matches!(route, AppRoute::Commands) {
@@ -284,6 +334,7 @@ impl AppStore {
                 route,
                 AppRoute::Overview
                     | AppRoute::MachineOverview
+                    | AppRoute::Workflows
                     | AppRoute::OpenPorts
                     | AppRoute::Services
             ) {
@@ -297,6 +348,44 @@ impl AppStore {
         if should_scan_services {
             self.refresh_services(cx);
         }
+        if should_scan_workflows {
+            self.refresh_workflows(cx);
+        }
+        cx.notify();
+    }
+
+    pub fn open_workflow_editor(
+        &mut self,
+        workflow_id: Option<String>,
+        project_scoped: bool,
+        initial_step: Option<usize>,
+        cx: &mut Context<Self>,
+    ) {
+        if !matches!(self.route, AppRoute::WorkflowEditor) {
+            self.workflow_editor_return_route = self.route.clone();
+        }
+        self.workflow_editor_target_id = workflow_id.clone();
+        self.workflow_editor_project_scoped = project_scoped;
+        self.workflow_editor_initial_step = initial_step;
+        self.workflow_editor_path_preview = workflow_id
+            .as_ref()
+            .and_then(|id| self.workflows.iter().find(|w| &w.id == id))
+            .map(|w| w.display_path.clone())
+            .unwrap_or_else(|| {
+                if project_scoped {
+                    ".servolio/workflows/workflow.yaml".to_string()
+                } else {
+                    "~/.servolio/workflows/workflow.yaml".to_string()
+                }
+            });
+        self.workflow_editor_open_nonce = self.workflow_editor_open_nonce.wrapping_add(1);
+        self.route = AppRoute::WorkflowEditor;
+        cx.notify();
+    }
+
+    pub fn close_workflow_editor(&mut self, cx: &mut Context<Self>) {
+        let target = self.workflow_editor_return_route.clone();
+        self.route = target;
         cx.notify();
     }
 
@@ -1506,6 +1595,388 @@ impl AppStore {
         self.settings.quick_run_limit = limit;
         let _ = self.db.save_settings(&self.settings);
         cx.notify();
+    }
+
+    pub fn refresh_workflows(&mut self, cx: &mut Context<Self>) {
+        let Some(machine) = self.selected_machine().cloned() else {
+            return;
+        };
+        let machine_id = machine.id.clone();
+        let machine_apps: Vec<Application> = self
+            .applications
+            .iter()
+            .filter(|a| a.machine_id == machine_id)
+            .cloned()
+            .collect();
+
+        self.workflows_loading = true;
+        cx.notify();
+
+        cx.spawn(async move |this, cx| {
+            let discovered = cx
+                .background_executor()
+                .spawn(async move { discover_workflows_for_machine(&machine, &machine_apps) })
+                .await;
+
+            let _ = this.update(cx, |store, cx| {
+                store.workflows.retain(|w| w.machine_id != machine_id);
+                store.workflows.extend(discovered);
+                store.workflows_loading = false;
+
+                if store.selected_workflow_id.as_ref().is_none_or(|id| {
+                    !store
+                        .workflows
+                        .iter()
+                        .any(|w| w.id == *id && w.machine_id == store.selected_machine_id)
+                }) {
+                    store.selected_workflow_id = store
+                        .workflows
+                        .iter()
+                        .find(|w| w.machine_id == store.selected_machine_id)
+                        .map(|w| w.id.clone());
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn workflows_for_machine(&self, machine_id: &str) -> Vec<&WorkflowDefinition> {
+        self.workflows
+            .iter()
+            .filter(|w| w.machine_id == machine_id)
+            .collect()
+    }
+
+    pub fn workflows_for_project(&self, app_id: &str) -> Vec<&WorkflowDefinition> {
+        self.workflows
+            .iter()
+            .filter(|w| w.application_id.as_deref() == Some(app_id))
+            .collect()
+    }
+
+    pub fn upsert_workflow_in_memory(&mut self, wf: WorkflowDefinition, cx: &mut Context<Self>) {
+        if let Some(existing) = self.workflows.iter_mut().find(|w| w.id == wf.id) {
+            *existing = wf.clone();
+        } else {
+            self.workflows.push(wf.clone());
+        }
+        self.selected_workflow_id = Some(wf.id);
+        cx.notify();
+    }
+
+    pub fn save_workflow(
+        &mut self,
+        wf: WorkflowDefinition,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(machine) = self
+            .machines
+            .iter()
+            .find(|m| m.id == wf.machine_id)
+            .cloned()
+        else {
+            Self::toast_error("Target machine not found", window, cx);
+            return;
+        };
+
+        match save_workflow_yaml(&machine, &wf) {
+            Ok(_) => {
+                self.upsert_workflow_in_memory(wf, cx);
+                Self::toast_success("Workflow saved to YAML", window, cx);
+            }
+            Err(e) => {
+                Self::toast_error(format!("Failed to save workflow: {}", e), window, cx);
+            }
+        }
+    }
+
+    pub fn delete_workflow(
+        &mut self,
+        workflow_id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(wf) = self.workflows.iter().find(|w| w.id == workflow_id).cloned() else {
+            return;
+        };
+        let Some(machine) = self
+            .machines
+            .iter()
+            .find(|m| m.id == wf.machine_id)
+            .cloned()
+        else {
+            return;
+        };
+
+        match delete_workflow_file(&machine, &wf.file_path) {
+            Ok(()) => {
+                self.workflows.retain(|w| w.id != workflow_id);
+                self.workflow_runs.remove(workflow_id);
+                if self.selected_workflow_id.as_deref() == Some(workflow_id) {
+                    self.selected_workflow_id = self
+                        .workflows
+                        .iter()
+                        .find(|w| w.machine_id == self.selected_machine_id)
+                        .map(|w| w.id.clone());
+                }
+                Self::toast_success("Workflow deleted", window, cx);
+                cx.notify();
+            }
+            Err(e) => {
+                Self::toast_error(format!("Failed to delete workflow: {}", e), window, cx);
+            }
+        }
+    }
+
+    pub fn run_workflow(
+        &mut self,
+        workflow_id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(wf) = self.workflows.iter().find(|w| w.id == workflow_id).cloned() else {
+            return;
+        };
+        if wf.steps.is_empty() {
+            Self::toast_error("Workflow has no steps to run", window, cx);
+            return;
+        }
+        let Some(machine) = self
+            .machines
+            .iter()
+            .find(|m| m.id == wf.machine_id)
+            .cloned()
+        else {
+            Self::toast_error("Target machine not found", window, cx);
+            return;
+        };
+
+        let total_steps = wf.steps.len();
+        let exec_id = uuid::Uuid::new_v4().to_string();
+        let base_dir = wf.working_dir.clone().unwrap_or_else(|| {
+            if machine.is_local() {
+                dirs::home_dir()
+                    .map(|p| p.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "~".to_string())
+            } else {
+                "~".to_string()
+            }
+        });
+
+        let exec = Execution {
+            id: exec_id.clone(),
+            command_id: Some(wf.id.clone()),
+            command_name: format!("Workflow: {}", wf.name),
+            command_text: format!("{} ({} steps)", wf.display_path, total_steps),
+            machine_id: machine.id.clone(),
+            machine_name: machine.name.clone(),
+            application_id: wf.application_id.clone(),
+            working_dir: base_dir.clone(),
+            status: ExecutionStatus::Running,
+            started_at: Utc::now(),
+            finished_at: None,
+            exit_code: None,
+            duration_ms: None,
+            pid: None,
+            lines: Vec::new(),
+        };
+
+        self.executions.insert(0, exec);
+        self.terminal_open = true;
+        self.terminal_execution_id = Some(exec_id.clone());
+
+        self.workflow_runs.insert(
+            wf.id.clone(),
+            WorkflowRunState {
+                status: WorkflowRunStatus::Running {
+                    current_step: 1,
+                    total_steps,
+                },
+                last_run_at: Some(Utc::now()),
+                last_execution_id: Some(exec_id.clone()),
+                step_statuses: vec![WorkflowStepRunStatus::Pending; total_steps],
+            },
+        );
+        cx.notify();
+
+        let wf_id = wf.id.clone();
+        let exec_id_task = exec_id.clone();
+
+        cx.spawn(async move |this, cx| {
+            let mut overall_failed: Option<(usize, String)> = None;
+
+            for (idx, step) in wf.steps.iter().enumerate() {
+                let step_num = idx + 1;
+                let step_dir = step
+                    .working_dir
+                    .clone()
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or_else(|| base_dir.clone());
+
+                let _ = this.update(cx, |store, cx| {
+                    if let Some(run) = store.workflow_runs.get_mut(&wf_id) {
+                        run.status = WorkflowRunStatus::Running {
+                            current_step: step_num,
+                            total_steps,
+                        };
+                        if let Some(st) = run.step_statuses.get_mut(idx) {
+                            *st = WorkflowStepRunStatus::Running;
+                        }
+                    }
+                    if let Some(e) = store.executions.iter_mut().find(|e| e.id == exec_id_task) {
+                        e.lines.push(OutputLine {
+                            text: format!("=== Step {}/{}: {} ===", step_num, total_steps, step.name),
+                            is_stderr: false,
+                        });
+                        e.lines.push(OutputLine {
+                            text: format!("$ {}", step.run),
+                            is_stderr: false,
+                        });
+                    }
+                    cx.notify();
+                });
+
+                let started = start_command(&machine, &step_dir, &step.run, step.timeout_secs);
+                let started = match started {
+                    Ok(s) => s,
+                    Err(err) => {
+                        let _ = this.update(cx, |store, cx| {
+                            if let Some(run) = store.workflow_runs.get_mut(&wf_id) {
+                                if let Some(st) = run.step_statuses.get_mut(idx) {
+                                    *st = WorkflowStepRunStatus::Failed;
+                                }
+                            }
+                            if let Some(e) =
+                                store.executions.iter_mut().find(|e| e.id == exec_id_task)
+                            {
+                                e.lines.push(OutputLine {
+                                    text: format!("Failed to start step: {}", err),
+                                    is_stderr: true,
+                                });
+                            }
+                            cx.notify();
+                        });
+                        overall_failed = Some((step_num, err));
+                        if step.on_failure == OnFailurePolicy::Abort {
+                            break;
+                        } else {
+                            continue;
+                        }
+                    }
+                };
+
+                let _ = this.update(cx, |store, _| {
+                    store.active_handles.insert(exec_id_task.clone(), started.handle.clone());
+                });
+
+                let mut step_ok = false;
+                let mut step_err = String::new();
+
+                while let Ok(ev) = started.rx.recv().await {
+                    match ev {
+                        ProcessEvent::Started { pid } => {
+                            let _ = this.update(cx, |store, _| {
+                                if let Some(e) =
+                                    store.executions.iter_mut().find(|e| e.id == exec_id_task)
+                                {
+                                    e.pid = Some(pid);
+                                }
+                            });
+                        }
+                        ProcessEvent::Line { is_stderr, text } => {
+                            let _ = this.update(cx, |store, cx| {
+                                if let Some(e) =
+                                    store.executions.iter_mut().find(|e| e.id == exec_id_task)
+                                {
+                                    e.lines.push(OutputLine { text, is_stderr });
+                                }
+                                cx.notify();
+                            });
+                        }
+                        ProcessEvent::Finished {
+                            exit_code,
+                            timed_out,
+                            stopped,
+                            error,
+                            ..
+                        } => {
+                            if let Some(err) = error {
+                                step_err = err;
+                            } else if timed_out {
+                                step_err = "Step timed out".to_string();
+                            } else if stopped {
+                                step_err = "Step stopped".to_string();
+                            } else if exit_code == Some(0) {
+                                step_ok = true;
+                            } else {
+                                step_err = format!(
+                                    "Exited with code {}",
+                                    exit_code.unwrap_or(-1)
+                                );
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                let _ = this.update(cx, |store, cx| {
+                    store.active_handles.remove(&exec_id_task);
+                    if let Some(run) = store.workflow_runs.get_mut(&wf_id) {
+                        if let Some(st) = run.step_statuses.get_mut(idx) {
+                            *st = if step_ok {
+                                WorkflowStepRunStatus::Passed
+                            } else {
+                                WorkflowStepRunStatus::Failed
+                            };
+                        }
+                    }
+                    cx.notify();
+                });
+
+                if !step_ok {
+                    overall_failed = Some((step_num, step_err));
+                    if step.on_failure == OnFailurePolicy::Abort {
+                        let _ = this.update(cx, |store, cx| {
+                            if let Some(run) = store.workflow_runs.get_mut(&wf_id) {
+                                for st in run.step_statuses.iter_mut().skip(idx + 1) {
+                                    *st = WorkflowStepRunStatus::Skipped;
+                                }
+                            }
+                            cx.notify();
+                        });
+                        break;
+                    }
+                }
+            }
+
+            let _ = this.update(cx, |store, cx| {
+                store.active_handles.remove(&exec_id_task);
+                if let Some(run) = store.workflow_runs.get_mut(&wf_id) {
+                    run.last_run_at = Some(Utc::now());
+                    run.status = match &overall_failed {
+                        None => WorkflowRunStatus::Passed,
+                        Some((failed_step, err)) => WorkflowRunStatus::Failed {
+                            failed_step: *failed_step,
+                            error: err.clone(),
+                        },
+                    };
+                }
+                if let Some(e) = store.executions.iter_mut().find(|e| e.id == exec_id_task) {
+                    e.finished_at = Some(Utc::now());
+                    if overall_failed.is_none() {
+                        e.status = ExecutionStatus::Success;
+                        e.exit_code = Some(0);
+                    } else {
+                        e.status = ExecutionStatus::Failed;
+                        e.exit_code = Some(1);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub fn toast_success(msg: impl Into<String>, window: &mut Window, cx: &mut App) {
