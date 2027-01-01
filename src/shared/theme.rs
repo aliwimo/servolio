@@ -79,7 +79,7 @@ pub struct StudioPalette {
     pub primary_container: Hsla,
     pub on_primary_container: Hsla,
     pub on_primary: Hsla,
-    /// Crisp emerald text/icon accent (`primary` `#0F766E` in Light mode, `inverse-primary` `#34D399` in Dark mode).
+    /// High-contrast monochrome text/icon accent (`primary` `#18181B` in Light mode, `primary` `#F4F4F5` in Dark mode).
     pub text_accent: Hsla,
     pub secondary: Hsla,
     pub accent: Hsla,
@@ -114,13 +114,13 @@ pub fn studio_palette(cx: &App) -> StudioPalette {
             on_surface_variant: hex(0x434655),
             outline: hex(0x737686),
             outline_variant: hex(0xE2E8F0),
-            primary: hex(0x0F766E),
-            primary_container: hex(0x115E59),
-            on_primary_container: hex(0xF0FDFA),
+            primary: hex(0x18181B),
+            primary_container: hex(0x27272A),
+            on_primary_container: hex(0xF4F4F5),
             on_primary: hex(0xFFFFFF),
-            text_accent: hex(0x0F766E),
-            secondary: hex(0x466460),
-            accent: hex(0x0D9488),
+            text_accent: hex(0x18181B),
+            secondary: hex(0x52525B),
+            accent: hex(0x52525B),
             success: hex(0x059669),
             success_container: hex(0xECFDF5),
             on_success_container: hex(0x065F46),
@@ -148,13 +148,13 @@ pub fn studio_palette(cx: &App) -> StudioPalette {
             on_surface_variant: hex(0xA1A1AA),
             outline: hex(0x71717A),
             outline_variant: hex(0x262B36),
-            primary: hex(0x0F766E),
-            primary_container: hex(0x064E3B),
-            on_primary_container: hex(0x6EE7B7),
-            on_primary: hex(0xFFFFFF),
-            text_accent: hex(0x34D399),
-            secondary: hex(0x115E59),
-            accent: hex(0x0D9488),
+            primary: hex(0xF4F4F5),
+            primary_container: hex(0x27272A),
+            on_primary_container: hex(0xF4F4F5),
+            on_primary: hex(0x18181B),
+            text_accent: hex(0xF4F4F5),
+            secondary: hex(0xA1A1AA),
+            accent: hex(0x52525B),
             success: hex(0x059669),
             success_container: hex(0x064E3B),
             on_success_container: hex(0x6EE7B7),
@@ -206,7 +206,7 @@ pub fn apply_theme(pref: ThemePreference, window: Option<&mut Window>, cx: &mut 
             c.foreground = hex(0x191C1E);
             c.border = hex(0xE2E8F0);
             c.input = hex(0xE2E8F0);
-            c.ring = hex(0x0F766E);
+            c.ring = hex(0x18181B);
             c.accent = hex(0xF2F4F6);
             c.accent_foreground = hex(0x191C1E);
 
@@ -217,7 +217,7 @@ pub fn apply_theme(pref: ThemePreference, window: Option<&mut Window>, cx: &mut 
             c.list = hex(0xFFFFFF);
             c.list_hover = hex(0xF2F4F6);
             c.list_active = hex(0xECEEF0);
-            c.list_active_border = hex(0x0F766E);
+            c.list_active_border = hex(0x18181B);
 
             // Left Navigation Rail (#F2F4F6) with pure white active pills
             c.sidebar = hex(0xF2F4F6);
@@ -225,13 +225,13 @@ pub fn apply_theme(pref: ThemePreference, window: Option<&mut Window>, cx: &mut 
             c.sidebar_border = hex(0xE2E8F0);
             c.sidebar_accent = hex(0xFFFFFF);
             c.sidebar_accent_foreground = hex(0x191C1E);
-            c.sidebar_primary = hex(0x0F766E);
+            c.sidebar_primary = hex(0x18181B);
             c.sidebar_primary_foreground = hex(0xFFFFFF);
 
-            // Deep emerald teal primary actions (#0F766E / #115E59)
-            c.primary = hex(0x0F766E);
-            c.primary_hover = hex(0x115E59);
-            c.primary_active = hex(0x134E4A);
+            // Graphite Obsidian primary actions (#18181B / #27272A)
+            c.primary = hex(0x18181B);
+            c.primary_hover = hex(0x27272A);
+            c.primary_active = hex(0x3F3F46);
             c.primary_foreground = hex(0xFFFFFF);
 
             c.button = hex(0xFFFFFF);
@@ -239,9 +239,9 @@ pub fn apply_theme(pref: ThemePreference, window: Option<&mut Window>, cx: &mut 
             c.button_active = hex(0xECEEF0);
             c.button_foreground = hex(0x191C1E);
 
-            c.button_primary = hex(0x0F766E);
-            c.button_primary_hover = hex(0x115E59);
-            c.button_primary_active = hex(0x134E4A);
+            c.button_primary = hex(0x18181B);
+            c.button_primary_hover = hex(0x27272A);
+            c.button_primary_active = hex(0x3F3F46);
             c.button_primary_foreground = hex(0xFFFFFF);
 
             c.button_secondary = hex(0xFFFFFF);
@@ -249,7 +249,7 @@ pub fn apply_theme(pref: ThemePreference, window: Option<&mut Window>, cx: &mut 
             c.button_secondary_active = hex(0xECEEF0);
             c.button_secondary_foreground = hex(0x191C1E);
 
-            c.info = hex(0x0D9488);
+            c.info = hex(0x52525B);
             c.success = hex(0x059669);
             c.danger = hex(0xBA1A1A);
             c.danger_hover = hex(0x93000A);
@@ -273,10 +273,10 @@ pub fn apply_theme(pref: ThemePreference, window: Option<&mut Window>, cx: &mut 
             c.foreground = hex(0xF4F4F5);
             c.border = hex(0x262B36);
             c.input = hex(0x262B36);
-            c.ring = hex(0x0F766E);
+            c.ring = hex(0xF4F4F5);
             c.accent = hex(0x1F2430);
             c.accent_foreground = hex(0xF4F4F5);
-            c.caret = hex(0x34D399);
+            c.caret = hex(0xF4F4F5);
 
             c.popover = hex(0x161A23);
             c.popover_foreground = hex(0xF4F4F5);
@@ -287,7 +287,7 @@ pub fn apply_theme(pref: ThemePreference, window: Option<&mut Window>, cx: &mut 
             c.list = hex(0x161A23);
             c.list_hover = hex(0x1F2430);
             c.list_active = hex(0x282E3D);
-            c.list_active_border = hex(0x0F766E);
+            c.list_active_border = hex(0xF4F4F5);
             c.scrollbar = hex(0x090B0F).opacity(0.0);
             c.scrollbar_thumb = hex(0x282E3D);
             c.scrollbar_thumb_hover = hex(0x71717A);
@@ -297,34 +297,34 @@ pub fn apply_theme(pref: ThemePreference, window: Option<&mut Window>, cx: &mut 
             c.sidebar_border = hex(0x262B36);
             c.sidebar_accent = hex(0x161A23);
             c.sidebar_accent_foreground = hex(0xF4F4F5);
-            c.sidebar_primary = hex(0x0F766E);
-            c.sidebar_primary_foreground = hex(0xFFFFFF);
+            c.sidebar_primary = hex(0xF4F4F5);
+            c.sidebar_primary_foreground = hex(0x18181B);
 
-            c.primary = hex(0x0F766E);
-            c.primary_hover = hex(0x115E59);
-            c.primary_active = hex(0x134E4A);
-            c.primary_foreground = hex(0xFFFFFF);
+            c.primary = hex(0xF4F4F5);
+            c.primary_hover = hex(0xE4E4E7);
+            c.primary_active = hex(0xD4D4D8);
+            c.primary_foreground = hex(0x18181B);
 
             c.button = hex(0x161A23);
             c.button_hover = hex(0x1F2430);
             c.button_active = hex(0x282E3D);
             c.button_foreground = hex(0xF4F4F5);
 
-            c.button_primary = hex(0x0F766E);
-            c.button_primary_hover = hex(0x115E59);
-            c.button_primary_active = hex(0x134E4A);
-            c.button_primary_foreground = hex(0xFFFFFF);
+            c.button_primary = hex(0xF4F4F5);
+            c.button_primary_hover = hex(0xE4E4E7);
+            c.button_primary_active = hex(0xD4D4D8);
+            c.button_primary_foreground = hex(0x18181B);
 
             c.button_secondary = hex(0x161A23);
             c.button_secondary_hover = hex(0x1F2430);
             c.button_secondary_active = hex(0x282E3D);
             c.button_secondary_foreground = hex(0xF4F4F5);
 
-            c.link = hex(0x34D399);
-            c.link_hover = hex(0x6EE7B7);
-            c.link_active = hex(0x10B981);
+            c.link = hex(0xF4F4F5);
+            c.link_hover = hex(0xE4E4E7);
+            c.link_active = hex(0xD4D4D8);
 
-            c.info = hex(0x34D399);
+            c.info = hex(0xA1A1AA);
             c.success = hex(0x059669);
             c.danger = hex(0xF87171);
             c.danger_hover = hex(0xEF4444);
@@ -367,19 +367,22 @@ mod tests {
             assert_eq!(dark.on_surface_variant, hex(0xA1A1AA));
             assert_eq!(dark.outline, hex(0x71717A));
             assert_eq!(dark.outline_variant, hex(0x262B36));
-            assert_eq!(dark.primary, hex(0x0F766E));
-            assert_eq!(dark.on_primary, hex(0xFFFFFF));
-            assert_eq!(dark.primary_container, hex(0x064E3B));
-            assert_eq!(dark.on_primary_container, hex(0x6EE7B7));
-            assert_eq!(dark.text_accent, hex(0x34D399));
+            assert_eq!(dark.primary, hex(0xF4F4F5));
+            assert_eq!(dark.on_primary, hex(0x18181B));
+            assert_eq!(dark.primary_container, hex(0x27272A));
+            assert_eq!(dark.on_primary_container, hex(0xF4F4F5));
+            assert_eq!(dark.text_accent, hex(0xF4F4F5));
+            assert_eq!(dark.secondary, hex(0xA1A1AA));
+            assert_eq!(dark.accent, hex(0x52525B));
             assert_eq!(dark.error, hex(0xF87171));
             assert_eq!(dark.error_container, hex(0x7F1D1D));
             assert_eq!(dark.on_error_container, hex(0xFECACA));
             assert_eq!(cx.theme().secondary, hex(0x090B0F));
             assert_eq!(cx.theme().background, hex(0x161A23));
             assert_eq!(cx.theme().border, hex(0x262B36));
-            assert_eq!(cx.theme().button_primary, hex(0x0F766E));
-            assert_eq!(cx.theme().button_primary_hover, hex(0x115E59));
+            assert_eq!(cx.theme().button_primary, hex(0xF4F4F5));
+            assert_eq!(cx.theme().button_primary_hover, hex(0xE4E4E7));
+            assert_eq!(cx.theme().button_primary_foreground, hex(0x18181B));
 
             apply_theme(ThemePreference::Light, None, cx);
             let light = studio_palette(cx);
@@ -387,8 +390,15 @@ mod tests {
             assert_eq!(light.surface, hex(0xF7F9FB));
             assert_eq!(light.card, hex(0xFFFFFF));
             assert_eq!(light.surface_low, hex(0xF2F4F6));
-            assert_eq!(light.primary, hex(0x0F766E));
-            assert_eq!(light.text_accent, hex(0x0F766E));
+            assert_eq!(light.primary, hex(0x18181B));
+            assert_eq!(light.primary_container, hex(0x27272A));
+            assert_eq!(light.on_primary_container, hex(0xF4F4F5));
+            assert_eq!(light.secondary, hex(0x52525B));
+            assert_eq!(light.accent, hex(0x52525B));
+            assert_eq!(light.text_accent, hex(0x18181B));
+            assert_eq!(cx.theme().button_primary, hex(0x18181B));
+            assert_eq!(cx.theme().button_primary_hover, hex(0x27272A));
+            assert_eq!(cx.theme().button_primary_foreground, hex(0xFFFFFF));
         });
     }
 }
