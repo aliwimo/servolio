@@ -1,4 +1,6 @@
+#[cfg(not(windows))]
 use std::collections::HashSet;
+#[cfg(not(windows))]
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 

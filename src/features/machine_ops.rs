@@ -2,17 +2,22 @@ use crate::entities::{Machine, MachineMetrics, OpenPortEntry};
 use crate::shared::ssh::build_ssh_command;
 use std::collections::{HashMap, HashSet};
 use std::process::Command;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::sync::{Mutex, OnceLock};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::time::Instant;
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 struct NetSample {
     rx_bytes: u64,
     tx_bytes: u64,
     at: Instant,
 }
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 static LAST_LOCAL_NET: OnceLock<Mutex<Option<NetSample>>> = OnceLock::new();
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn compute_net_rates(rx_total: u64, tx_total: u64) -> (u64, u64) {
     let lock = LAST_LOCAL_NET.get_or_init(|| Mutex::new(None));
     let mut guard = match lock.lock() {
@@ -43,7 +48,8 @@ fn compute_net_rates(rx_total: u64, tx_total: u64) -> (u64, u64) {
 
 /// Collects live system telemetry for the local machine (macOS, Linux, Windows).
 pub fn fetch_local_metrics() -> MachineMetrics {
-    let _os = std::env::consts::OS.to_string();
+    #[cfg(not(target_os = "macos"))]
+    let os = std::env::consts::OS.to_string();
     let arch = std::env::consts::ARCH.to_string();
     let cpu_cores = std::thread::available_parallelism()
         .map(|n| n.get() as u32)
@@ -305,6 +311,7 @@ fn parse_proc_kb(line: &str) -> u64 {
         .unwrap_or(0)
 }
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn parse_df_gb(mount: &str) -> (u64, u64) {
     let Some(df) = run_cmd_trimmed("df", &["-Pk", mount]) else {
         return (0, 0);

@@ -1,5 +1,6 @@
 use crate::entities::Machine;
 use crate::shared::process::{ProcessEvent, ProcessHandle, spawn_streaming_command};
+#[cfg(not(windows))]
 use crate::shared::shell_env::resolved_local_path;
 use crate::shared::ssh::{AskpassGuard, build_ssh_command, expand_tilde, shell_escape};
 use std::process::Command;
